@@ -1,79 +1,17 @@
 import { initializeApp } from 'firebase/app';
-import {
-  getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
-  signOut,
-  type User,
-} from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { getAuth } from 'firebase/auth';
+import { doc, getDocFromServer, initializeFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = initializeFirestore(
+  app,
+  {
+    experimentalForceLongPolling: true,
+  },
+  firebaseConfig.firestoreDatabaseId
+);
 export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-
-export const ADMIN_EMAIL = 'islamshehab845@gmail.com';
-
-export function isVerifiedAdmin(user: User | null): boolean {
-  return Boolean(
-    user &&
-      user.emailVerified &&
-      user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
-  );
-}
-
-export interface GoogleSignInResult {
-  user: User | null;
-  errorMessage: string | null;
-}
-
-let pendingSignInPromise: Promise<GoogleSignInResult> | null = null;
-
-export async function signInWithGoogle(): Promise<GoogleSignInResult> {
-  if (pendingSignInPromise) {
-    return pendingSignInPromise;
-  }
-
-  pendingSignInPromise = signInWithPopup(auth, googleProvider)
-    .then((result) => ({ user: result.user, errorMessage: null }))
-    .catch((error: unknown) => {
-      const code =
-        typeof error === 'object' && error !== null && 'code' in error
-          ? String((error as { code?: unknown }).code)
-          : '';
-      if (
-        code === 'auth/cancelled-popup-request' ||
-        code === 'auth/popup-closed-by-user'
-      ) {
-        return { user: null, errorMessage: null };
-      }
-      if (code === 'auth/popup-blocked') {
-        return {
-          user: null,
-          errorMessage:
-            'Popup was blocked by your browser or preview frame. Allow popups for this site or open the app in a full browser tab to sign in.',
-        };
-      }
-      return {
-        user: null,
-        errorMessage:
-          error instanceof Error
-            ? error.message
-            : 'Unable to sign in right now. Please try again.',
-      };
-    })
-    .finally(() => {
-      pendingSignInPromise = null;
-    });
-
-  return pendingSignInPromise;
-}
-
-export async function signOutAdmin(): Promise<void> {
-  await signOut(auth);
-}
 
 export enum OperationType {
   CREATE = 'create',

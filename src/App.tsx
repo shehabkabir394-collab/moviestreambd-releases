@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download, ShieldCheck } from 'lucide-react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
 import { Navbar } from './components/Navbar';
 import { ScreenshotShowcase } from './components/ScreenshotShowcase';
 import { LightboxModal } from './components/LightboxModal';
 import { ReleaseDetails } from './components/ReleaseDetails';
 import { AppAnalyticsCard } from './components/AppAnalyticsCard';
-import {
-  auth,
-  isVerifiedAdmin,
-  signInWithGoogle,
-  signOutAdmin,
-} from './lib/firebase';
 import {
   fetchActivityCounts,
   fetchRecentDownloadEvents,
@@ -116,7 +109,6 @@ export default function App() {
   const [isLiveSynced, setIsLiveSynced] = useState<boolean>(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  const [user, setUser] = useState<User | null>(null);
   const [overview, setOverview] = useState<AnalyticsOverviewData>({
     totalDownloads: 0,
     uniqueDevices: 0,
@@ -138,43 +130,23 @@ export default function App() {
   const [recentEvents, setRecentEvents] = useState<DownloadEventRecord[]>([]);
   const [isRefreshingAnalytics, setIsRefreshingAnalytics] =
     useState<boolean>(false);
-  const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-
-  const isAdmin = isVerifiedAdmin(user);
 
   const refreshAnalyticsSnapshots = useCallback(async () => {
     setIsRefreshingAnalytics(true);
     try {
-      const [activityCounts, perRelease] = await Promise.all([
+      const [activityCounts, perRelease, events] = await Promise.all([
         fetchActivityCounts(),
         fetchReleaseStatsMap(),
+        fetchRecentDownloadEvents(),
       ]);
       setActivity(activityCounts);
       setReleaseStatsMap(perRelease);
-      if (isVerifiedAdmin(auth.currentUser)) {
-        const events = await fetchRecentDownloadEvents();
-        setRecentEvents(events);
-      }
-    } catch (error) {
-      console.error('Failed to refresh analytics:', error);
+      setRecentEvents(events);
+    } catch {
+      // Structured Firestore error context is already logged by handleFirestoreError
     } finally {
       setIsRefreshingAnalytics(false);
     }
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      if (isVerifiedAdmin(currentUser)) {
-        fetchRecentDownloadEvents()
-          .then(setRecentEvents)
-          .catch((error) => console.error('Failed to load admin events:', error));
-      } else {
-        setRecentEvents([]);
-      }
-    });
-    return unsubscribe;
   }, []);
 
   useEffect(() => {
@@ -183,7 +155,7 @@ export default function App() {
 
     registerDeviceHeartbeat()
       .then(() => refreshAnalyticsSnapshots())
-      .catch((error) => console.error('Heartbeat registration failed:', error));
+      .catch(() => {});
 
     return () => {
       unsubOverview();
@@ -195,31 +167,10 @@ export default function App() {
     (tag: string, source: DownloadSource) => {
       void recordApkDownload(tag, source)
         .then(() => refreshAnalyticsSnapshots())
-        .catch((error) => console.error('Failed to record APK download:', error));
+        .catch(() => {});
     },
     [refreshAnalyticsSnapshots]
   );
-
-  const handleSignInAdmin = useCallback(() => {
-    if (isSigningIn) return;
-    setAuthError(null);
-    setIsSigningIn(true);
-    void signInWithGoogle()
-      .then((result) => {
-        if (result.errorMessage) {
-          setAuthError(result.errorMessage);
-        }
-      })
-      .finally(() => {
-        setIsSigningIn(false);
-      });
-  }, [isSigningIn]);
-
-  const handleSignOutAdmin = useCallback(() => {
-    void signOutAdmin().catch((error) => {
-      console.error('Sign out failed:', error);
-    });
-  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -449,18 +400,12 @@ export default function App() {
           releaseStatsMap={releaseStatsMap}
           releases={releases}
           recentEvents={recentEvents}
-          user={user}
-          isAdmin={isAdmin}
           isRefreshing={isRefreshingAnalytics}
-          isSigningIn={isSigningIn}
-          authError={authError}
           onRefresh={() => {
             void registerDeviceHeartbeat(true).then(() =>
               refreshAnalyticsSnapshots()
             );
           }}
-          onSignInAdmin={handleSignInAdmin}
-          onSignOutAdmin={handleSignOutAdmin}
         />
 
         {/* Play-Store-Style Phone Previews using user's real screenshots */}

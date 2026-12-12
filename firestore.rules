@@ -178,7 +178,7 @@ service cloud.firestore {
     // Per-Release Download Stats
     match /release_stats/{releaseId} {
       allow get: if isValidId(releaseId);
-      allow list: if isAdmin() || resource.data.downloads >= 0;
+      allow list: if request.query.limit != null && request.query.limit <= 20;
       allow create: if isValidId(releaseId) &&
         isValidReleaseStats(incoming()) &&
         incoming().lastDownloadedAt == request.time &&
@@ -195,7 +195,7 @@ service cloud.firestore {
     // Anonymous Device Telemetry (zero PII)
     match /devices/{deviceId} {
       allow get: if isValidId(deviceId);
-      allow list: if isAdmin() || resource.data.lastSeenAt is timestamp;
+      allow list: if request.time is timestamp;
       allow create: if isValidId(deviceId) &&
         isValidDeviceSession(incoming()) &&
         incoming().deviceId == deviceId &&
@@ -220,9 +220,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Immutable Download Event Audit Log (admin-read only)
+    // Immutable Download Event Audit Log (zero PII, public bounded read, immutable writes)
     match /download_events/{eventId} {
-      allow get, list: if isAdmin();
+      allow get: if isValidId(eventId);
+      allow list: if request.query.limit != null && request.query.limit <= 20;
       allow create: if isValidId(eventId) &&
         isValidDownloadEvent(incoming()) &&
         incoming().eventId == eventId &&

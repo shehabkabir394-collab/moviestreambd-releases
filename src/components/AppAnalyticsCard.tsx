@@ -1,14 +1,11 @@
 import { useState } from 'react';
 import {
+  BarChart3,
   ChevronDown,
   ChevronUp,
-  LogIn,
-  LogOut,
   RefreshCw,
-  ShieldCheck,
   TrendingUp,
 } from 'lucide-react';
-import type { User } from 'firebase/auth';
 import type {
   ActivityCountsData,
   AnalyticsOverviewData,
@@ -24,14 +21,8 @@ interface AppAnalyticsCardProps {
   releaseStatsMap: Record<string, number>;
   releases: AppRelease[];
   recentEvents: DownloadEventRecord[];
-  user: User | null;
-  isAdmin: boolean;
   isRefreshing: boolean;
-  isSigningIn: boolean;
-  authError: string | null;
   onRefresh: () => void;
-  onSignInAdmin: () => void;
-  onSignOutAdmin: () => void;
 }
 
 function formatRelativeTime(ms: number): string {
@@ -54,16 +45,10 @@ export function AppAnalyticsCard({
   releaseStatsMap,
   releases,
   recentEvents,
-  user,
-  isAdmin,
   isRefreshing,
-  isSigningIn,
-  authError,
   onRefresh,
-  onSignInAdmin,
-  onSignOutAdmin,
 }: AppAnalyticsCardProps) {
-  const [showAdminPanel, setShowAdminPanel] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
 
   const metrics = [
     {
@@ -150,66 +135,21 @@ export function AppAnalyticsCard({
             <span>Refresh</span>
           </button>
 
-          {!user ? (
-            <button
-              type="button"
-              onClick={onSignInAdmin}
-              disabled={isSigningIn}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              <span>{isSigningIn ? 'Signing in...' : 'Owner Login'}</span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-2">
-              {isAdmin ? (
-                <button
-                  type="button"
-                  onClick={() => setShowAdminPanel((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-xs font-semibold text-cyan-300 transition-colors hover:bg-cyan-400/20"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>Owner Logs</span>
-                  {showAdminPanel ? (
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  )}
-                </button>
-              ) : (
-                <span className="text-xs text-zinc-400 px-2">
-                  {user.email}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={onSignOutAdmin}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Sign out</span>
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowDetails((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-xs font-semibold text-cyan-300 transition-colors hover:bg-cyan-400/20"
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            <span>Version Logs</span>
+            {showDetails ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
         </div>
       </div>
-
-      {authError ? (
-        <div
-          role="alert"
-          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-2.5 text-xs text-amber-200"
-        >
-          <span>{authError}</span>
-          <a
-            href={typeof window !== 'undefined' ? window.location.href : '#'}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="shrink-0 font-semibold underline underline-offset-2 text-amber-100 hover:text-white"
-          >
-            Open in full tab
-          </a>
-        </div>
-      ) : null}
 
       {/* 5 Metric Tiles Grid */}
       <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 gap-3.5">
@@ -231,12 +171,12 @@ export function AppAnalyticsCard({
         ))}
       </div>
 
-      {/* Owner-only Detailed Breakdown & Recent Download Feed */}
-      {isAdmin && showAdminPanel && (
+      {/* Public Version Breakdown & Recent Download Feed */}
+      {showDetails && (
         <div className="mt-6 border-t border-white/10 pt-5 grid gap-5 lg:grid-cols-2">
           <div className="rounded-xl border border-white/10 bg-[#111520] p-4">
             <h3 className="font-display text-sm font-bold text-white mb-3">
-              Downloads by APK Version (Firebase)
+              Downloads by APK Version
             </h3>
             <div className="divide-y divide-white/10 text-xs">
               {releases.map((rel) => {
@@ -270,7 +210,7 @@ export function AppAnalyticsCard({
             {recentEvents.length === 0 ? (
               <p className="text-xs text-zinc-400 py-3">
                 No download events recorded yet. Click any Download APK button
-                to test live tracking.
+                to track live downloads.
               </p>
             ) : (
               <div className="divide-y divide-white/10 text-xs max-h-56 overflow-y-auto pr-1">
