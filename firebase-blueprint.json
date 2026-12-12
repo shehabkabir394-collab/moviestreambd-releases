@@ -1,0 +1,220 @@
+{
+  "entities": {
+    "AnalyticsOverview": {
+      "title": "AnalyticsOverview",
+      "description": "Aggregate APK download and unique device counters for MovieStream BD.",
+      "type": "object",
+      "properties": {
+        "totalDownloads": {
+          "type": "integer",
+          "description": "Cumulative count of APK downloads tracked across all versions."
+        },
+        "uniqueDevices": {
+          "type": "integer",
+          "description": "Cumulative count of unique visitor devices recorded."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last counter update."
+        }
+      },
+      "required": ["totalDownloads", "uniqueDevices", "updatedAt"]
+    },
+    "DailyStats": {
+      "title": "DailyStats",
+      "description": "Daily aggregate counters keyed by YYYY-MM-DD UTC date.",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "UTC date key in YYYY-MM-DD format."
+        },
+        "downloads": {
+          "type": "integer",
+          "description": "Total APK downloads recorded on this date."
+        },
+        "newDevices": {
+          "type": "integer",
+          "description": "New unique devices first seen on this date."
+        },
+        "activeDevices": {
+          "type": "integer",
+          "description": "Device heartbeats recorded on this date."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["dateKey", "downloads", "newDevices", "activeDevices", "updatedAt"]
+    },
+    "ReleaseStats": {
+      "title": "ReleaseStats",
+      "description": "Per-version APK download counter.",
+      "type": "object",
+      "properties": {
+        "tag": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
+          "description": "Semantic version tag such as v1.0.22."
+        },
+        "downloads": {
+          "type": "integer",
+          "description": "Total downloads for this specific APK version."
+        },
+        "lastDownloadedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the most recent download."
+        }
+      },
+      "required": ["tag", "downloads", "lastDownloadedAt"]
+    },
+    "DeviceSession": {
+      "title": "DeviceSession",
+      "description": "Anonymous browser/device telemetry record with no PII.",
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Random client-generated device identifier."
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["Android", "iOS", "Windows", "macOS", "Linux", "Other"],
+          "maxLength": 16,
+          "description": "Detected client OS family."
+        },
+        "downloadCount": {
+          "type": "integer",
+          "description": "Number of APK downloads triggered from this device."
+        },
+        "lastReleaseTag": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(none|v[0-9]+\\.[0-9]+\\.[0-9]+)$",
+          "description": "Most recent release tag downloaded by this device, or 'none'."
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "UTC date key of last activity."
+        },
+        "firstSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp when device was first seen."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of most recent heartbeat or download."
+        }
+      },
+      "required": [
+        "deviceId",
+        "platform",
+        "downloadCount",
+        "lastReleaseTag",
+        "lastActiveDate",
+        "firstSeenAt",
+        "lastSeenAt"
+      ]
+    },
+    "DownloadEvent": {
+      "title": "DownloadEvent",
+      "description": "Immutable download audit event readable only by verified admins.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique event identifier."
+        },
+        "deviceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Reference to anonymous device document."
+        },
+        "releaseTag": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
+          "description": "APK tag downloaded."
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["Android", "iOS", "Windows", "macOS", "Linux", "Other"],
+          "maxLength": 16,
+          "description": "Client OS family."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["hero", "navbar", "release_details"],
+          "maxLength": 24,
+          "description": "UI placement where the download button was clicked."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the download event."
+        }
+      },
+      "required": ["eventId", "deviceId", "releaseTag", "platform", "source", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Admin access record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "maxLength": 16
+        }
+      },
+      "required": ["uid", "role"]
+    }
+  },
+  "firestore": {
+    "/analytics/{docId}": {
+      "schema": { "$ref": "#/entities/AnalyticsOverview" },
+      "description": "Global aggregate APK download and device counters (docId: 'overview')."
+    },
+    "/daily_stats/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyStats" },
+      "description": "Per-day aggregate counters keyed by YYYY-MM-DD."
+    },
+    "/release_stats/{releaseId}": {
+      "schema": { "$ref": "#/entities/ReleaseStats" },
+      "description": "Per-version download count keyed by sanitized tag (e.g. v1_0_22)."
+    },
+    "/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceSession" },
+      "description": "Anonymous device presence and download counter (no PII)."
+    },
+    "/download_events/{eventId}": {
+      "schema": { "$ref": "#/entities/DownloadEvent" },
+      "description": "Immutable download event log, readable only by verified admins."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role records."
+    }
+  }
+}

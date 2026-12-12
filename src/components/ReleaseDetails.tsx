@@ -10,6 +10,8 @@ interface ReleaseDetailsProps {
   selectedTag: string;
   onSelectTag: (tag: string) => void;
   isLiveSynced: boolean;
+  releaseStatsMap: Record<string, number>;
+  onDownloadRelease: (tag: string) => void;
 }
 
 export function ReleaseDetails({
@@ -17,9 +19,12 @@ export function ReleaseDetails({
   selectedTag,
   onSelectTag,
   isLiveSynced,
+  releaseStatsMap,
+  onDownloadRelease,
 }: ReleaseDetailsProps) {
   const activeRelease =
     releases.find((rel) => rel.tag === selectedTag) ?? releases[0];
+  const activeFirebaseDownloads = releaseStatsMap[activeRelease.tag] ?? 0;
 
   return (
     <section id="releases" className="scroll-mt-20 grid gap-6 lg:grid-cols-12 items-start">
@@ -62,6 +67,13 @@ export function ReleaseDetails({
             </dd>
           </div>
 
+          <div className="flex items-center justify-between gap-4 py-3">
+            <dt className="text-zinc-400">Tracked Downloads (Firebase)</dt>
+            <dd className="font-mono font-semibold text-cyan-300 tabular-nums">
+              {activeFirebaseDownloads.toLocaleString()}
+            </dd>
+          </div>
+
           <div className="flex items-center justify-between gap-4 pt-3">
             <dt className="text-zinc-400">Android Compatibility</dt>
             <dd className="font-medium text-zinc-200">Android 7.0+ (Universal APK)</dd>
@@ -73,6 +85,7 @@ export function ReleaseDetails({
             href={activeRelease.versionedApkUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => onDownloadRelease(activeRelease.tag)}
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E50914] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[42px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
@@ -97,6 +110,7 @@ export function ReleaseDetails({
         <div className="mt-3 space-y-2">
           {releases.map((rel, idx) => {
             const isSelected = rel.tag === activeRelease.tag;
+            const fbDownloads = releaseStatsMap[rel.tag] ?? 0;
             return (
               <button
                 key={rel.tag}
@@ -124,7 +138,9 @@ export function ReleaseDetails({
                 <div className="mt-1 flex items-center justify-between gap-2 text-xs text-zinc-400">
                   <span className="truncate">{rel.notes}</span>
                   <span className="shrink-0 tabular-nums">
-                    {formatReleaseDate(rel.publishedAt)}
+                    {fbDownloads > 0
+                      ? `${fbDownloads.toLocaleString()} dl · ${formatReleaseDate(rel.publishedAt)}`
+                      : formatReleaseDate(rel.publishedAt)}
                   </span>
                 </div>
               </button>

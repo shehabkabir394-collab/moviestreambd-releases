@@ -2,9 +2,10 @@ import { Download } from 'lucide-react';
 
 interface NavbarProps {
   latestDownloadUrl: string;
+  onDownloadClick?: () => void;
 }
 
-export function Navbar({ latestDownloadUrl }: NavbarProps) {
+export function Navbar({ latestDownloadUrl, onDownloadClick }: NavbarProps) {
   return (
     <header className="sticky top-0 z-40 h-14 border-b border-white/10 bg-[#09090B]/85 backdrop-blur-md">
       <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
@@ -19,6 +20,12 @@ export function Navbar({ latestDownloadUrl }: NavbarProps) {
           aria-label="Primary Navigation"
           className="hidden md:flex items-center gap-7 text-sm font-medium text-zinc-400"
         >
+          <a
+            href="#analytics"
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0 py-1"
+          >
+            Analytics
+          </a>
           <a
             href="#previews"
             className="hover:text-white transition-colors whitespace-nowrap shrink-0 py-1"
@@ -49,6 +56,7 @@ export function Navbar({ latestDownloadUrl }: NavbarProps) {
           href={latestDownloadUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={onDownloadClick}
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E50914] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#F41B26] whitespace-nowrap shrink-0 min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <Download className="h-3.5 w-3.5" aria-hidden="true" />

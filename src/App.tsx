@@ -1,9 +1,32 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Download, ShieldCheck } from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import { Navbar } from './components/Navbar';
 import { ScreenshotShowcase } from './components/ScreenshotShowcase';
 import { LightboxModal } from './components/LightboxModal';
 import { ReleaseDetails } from './components/ReleaseDetails';
+import { AppAnalyticsCard } from './components/AppAnalyticsCard';
+import {
+  auth,
+  isVerifiedAdmin,
+  signInWithGoogle,
+  signOutAdmin,
+} from './lib/firebase';
+import {
+  fetchActivityCounts,
+  fetchRecentDownloadEvents,
+  fetchReleaseStatsMap,
+  getTodayDateKey,
+  recordApkDownload,
+  registerDeviceHeartbeat,
+  subscribeToAnalyticsOverview,
+  subscribeToDailyStats,
+  type ActivityCountsData,
+  type AnalyticsOverviewData,
+  type DailyStatsData,
+  type DownloadEventRecord,
+  type DownloadSource,
+} from './lib/analytics';
 import {
   formatMegabytes,
   GITHUB_RELEASES_API,
@@ -93,6 +116,100 @@ export default function App() {
   const [isLiveSynced, setIsLiveSynced] = useState<boolean>(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
+  const [user, setUser] = useState<User | null>(null);
+  const [overview, setOverview] = useState<AnalyticsOverviewData>({
+    totalDownloads: 0,
+    uniqueDevices: 0,
+  });
+  const [todayKey] = useState<string>(() => getTodayDateKey());
+  const [dailyStats, setDailyStats] = useState<DailyStatsData>({
+    dateKey: todayKey,
+    downloads: 0,
+    newDevices: 0,
+    activeDevices: 0,
+  });
+  const [activity, setActivity] = useState<ActivityCountsData>({
+    activeNow: 0,
+    active24h: 0,
+  });
+  const [releaseStatsMap, setReleaseStatsMap] = useState<Record<string, number>>(
+    {}
+  );
+  const [recentEvents, setRecentEvents] = useState<DownloadEventRecord[]>([]);
+  const [isRefreshingAnalytics, setIsRefreshingAnalytics] =
+    useState<boolean>(false);
+
+  const isAdmin = isVerifiedAdmin(user);
+
+  const refreshAnalyticsSnapshots = useCallback(async () => {
+    setIsRefreshingAnalytics(true);
+    try {
+      const [activityCounts, perRelease] = await Promise.all([
+        fetchActivityCounts(),
+        fetchReleaseStatsMap(),
+      ]);
+      setActivity(activityCounts);
+      setReleaseStatsMap(perRelease);
+      if (isVerifiedAdmin(auth.currentUser)) {
+        const events = await fetchRecentDownloadEvents();
+        setRecentEvents(events);
+      }
+    } catch (error) {
+      console.error('Failed to refresh analytics:', error);
+    } finally {
+      setIsRefreshingAnalytics(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      if (isVerifiedAdmin(currentUser)) {
+        fetchRecentDownloadEvents()
+          .then(setRecentEvents)
+          .catch((error) => console.error('Failed to load admin events:', error));
+      } else {
+        setRecentEvents([]);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    const unsubOverview = subscribeToAnalyticsOverview(setOverview);
+    const unsubDaily = subscribeToDailyStats(todayKey, setDailyStats);
+
+    registerDeviceHeartbeat()
+      .then(() => refreshAnalyticsSnapshots())
+      .catch((error) => console.error('Heartbeat registration failed:', error));
+
+    return () => {
+      unsubOverview();
+      unsubDaily();
+    };
+  }, [todayKey, refreshAnalyticsSnapshots]);
+
+  const handleTrackDownload = useCallback(
+    (tag: string, source: DownloadSource) => {
+      void recordApkDownload(tag, source)
+        .then(() => refreshAnalyticsSnapshots())
+        .catch((error) => console.error('Failed to record APK download:', error));
+    },
+    [refreshAnalyticsSnapshots]
+  );
+
+  const handleSignInAdmin = useCallback(() => {
+    void signInWithGoogle().catch((error) => {
+      console.error('Owner sign-in failed:', error);
+    });
+  }, []);
+
+  const handleSignOutAdmin = useCallback(() => {
+    void signOutAdmin().catch((error) => {
+      console.error('Sign out failed:', error);
+    });
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
 
@@ -161,7 +278,10 @@ export default function App() {
 
   return (
     <div id="top" className="min-h-screen bg-[#09090B] text-zinc-100">
-      <Navbar latestDownloadUrl={latestRelease.latestApkUrl} />
+      <Navbar
+        latestDownloadUrl={latestRelease.latestApkUrl}
+        onDownloadClick={() => handleTrackDownload(latestRelease.tag, 'navbar')}
+      />
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-10 pb-20 space-y-14">
         {/* Hero Section */}
@@ -263,6 +383,7 @@ export default function App() {
                 href={latestRelease.latestApkUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => handleTrackDownload(latestRelease.tag, 'hero')}
                 className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#E50914] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[46px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
@@ -309,6 +430,26 @@ export default function App() {
           </div>
         </section>
 
+        {/* Live Firebase App Analytics Dashboard */}
+        <AppAnalyticsCard
+          overview={overview}
+          dailyStats={dailyStats}
+          activity={activity}
+          releaseStatsMap={releaseStatsMap}
+          releases={releases}
+          recentEvents={recentEvents}
+          user={user}
+          isAdmin={isAdmin}
+          isRefreshing={isRefreshingAnalytics}
+          onRefresh={() => {
+            void registerDeviceHeartbeat(true).then(() =>
+              refreshAnalyticsSnapshots()
+            );
+          }}
+          onSignInAdmin={handleSignInAdmin}
+          onSignOutAdmin={handleSignOutAdmin}
+        />
+
         {/* Play-Store-Style Phone Previews using user's real screenshots */}
         <ScreenshotShowcase
           slides={PREVIEW_SLIDES}
@@ -354,6 +495,8 @@ export default function App() {
           selectedTag={selectedTag}
           onSelectTag={setSelectedTag}
           isLiveSynced={isLiveSynced}
+          releaseStatsMap={releaseStatsMap}
+          onDownloadRelease={(tag) => handleTrackDownload(tag, 'release_details')}
         />
 
         {/* Bilingual Install Guide */}
