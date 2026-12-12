@@ -33,13 +33,15 @@ export const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/
 export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const LATEST_DIRECT_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/MovieStreamBD-latest.apk`;
 
+const BASE = import.meta.env.BASE_URL || './';
+
 export const PREVIEW_SLIDES: PreviewSlide[] = [
   {
     id: 'home-spotlight',
     kicker: 'Home & Live Sports',
     title: 'Spotlight, Platforms & Matches',
     subtitle: 'Chorki, Bongo, Hoichoi & live football',
-    image: '/assets/aistudio/Screenshot_20261212-185523_a151fa47.png',
+    image: `${BASE}assets/aistudio/Screenshot_20261212-185523_a151fa47.png`,
     tone: 'red',
   },
   {
@@ -47,7 +49,7 @@ export const PREVIEW_SLIDES: PreviewSlide[] = [
     kicker: 'Fresh Drops',
     title: 'Last 24h & Trending Top 10',
     subtitle: '1080p uploads, C-Drama & J-Drama hubs',
-    image: '/assets/aistudio/Screenshot_20261212-185845_c0661c94.png',
+    image: `${BASE}assets/aistudio/Screenshot_20261212-185845_c0661c94.png`,
     tone: 'gold',
   },
   {
@@ -55,7 +57,7 @@ export const PREVIEW_SLIDES: PreviewSlide[] = [
     kicker: 'Full Catalog',
     title: 'A–Z Instant Filter Grid',
     subtitle: 'Browse every 1080p movie alphabetically',
-    image: '/assets/aistudio/Screenshot_20261212-185646_95823c30.png',
+    image: `${BASE}assets/aistudio/Screenshot_20261212-185646_95823c30.png`,
     tone: 'blue',
   },
   {
@@ -63,7 +65,7 @@ export const PREVIEW_SLIDES: PreviewSlide[] = [
     kicker: 'Dubbed & Requests',
     title: 'WEB-DL Hits & Title Request',
     subtitle: 'Hindi dubbed drops & 1-tap requests',
-    image: '/assets/aistudio/Screenshot_20261212-202558_e64a2951.jpg',
+    image: `${BASE}assets/aistudio/Screenshot_20261212-202558_e64a2951.jpg`,
     tone: 'red',
   },
   {
@@ -71,7 +73,7 @@ export const PREVIEW_SLIDES: PreviewSlide[] = [
     kicker: 'Offline Vault',
     title: 'Offline Saves & JSON Backup',
     subtitle: 'Watchlist, Favorites & local restore',
-    image: '/assets/aistudio/Screenshot_20261212-185630_a947a8f8.png',
+    image: `${BASE}assets/aistudio/Screenshot_20261212-185630_a947a8f8.png`,
     tone: 'green',
   },
   {
@@ -79,7 +81,7 @@ export const PREVIEW_SLIDES: PreviewSlide[] = [
     kicker: 'Preferences',
     title: 'Library & Stream Quality',
     subtitle: 'Family Safe Mode & 1080p/4K defaults',
-    image: '/assets/aistudio/Screenshot_20261212-185540_e776389a.png',
+    image: `${BASE}assets/aistudio/Screenshot_20261212-185540_e776389a.png`,
     tone: 'neutral',
   },
 ];
