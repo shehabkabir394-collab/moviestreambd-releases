@@ -16,7 +16,7 @@ service cloud.firestore {
     }
 
     function isValidReleaseTag(tag) {
-      return tag is string && tag.size() >= 5 && tag.size() <= 32 && tag.matches('^v[0-9]+\\.[0-9]+\\.[0-9]+$');
+      return tag is string && tag.size() >= 5 && tag.size() <= 32 && tag.matches('^v[0-9]+\\.[0-9]+\\.[0-9]+(-[a-zA-Z0-9._-]+)?$');
     }
 
     function isValidPlatform(platform) {
@@ -177,13 +177,13 @@ service cloud.firestore {
 
     // Per-Release Download Stats
     match /release_stats/{releaseId} {
-      allow get: if isValidId(releaseId);
+      allow get: if isValidId(releaseId) && releaseId.size() <= 64;
       allow list: if request.query.limit != null && request.query.limit <= 20;
-      allow create: if isValidId(releaseId) &&
+      allow create: if isValidId(releaseId) && releaseId.size() <= 64 &&
         isValidReleaseStats(incoming()) &&
         incoming().lastDownloadedAt == request.time &&
         (isAdmin() || incoming().downloads == 1);
-      allow update: if isValidId(releaseId) &&
+      allow update: if isValidId(releaseId) && releaseId.size() <= 64 &&
         isValidReleaseStats(incoming()) &&
         incoming().tag == existing().tag &&
         incoming().lastDownloadedAt == request.time &&
@@ -194,15 +194,15 @@ service cloud.firestore {
 
     // Anonymous Device Telemetry (zero PII)
     match /devices/{deviceId} {
-      allow get: if isValidId(deviceId);
+      allow get: if isValidId(deviceId) && deviceId.size() <= 64;
       allow list: if request.time is timestamp;
-      allow create: if isValidId(deviceId) &&
+      allow create: if isValidId(deviceId) && deviceId.size() <= 64 &&
         isValidDeviceSession(incoming()) &&
         incoming().deviceId == deviceId &&
         incoming().downloadCount <= 1 &&
         incoming().firstSeenAt == request.time &&
         incoming().lastSeenAt == request.time;
-      allow update: if isValidId(deviceId) &&
+      allow update: if isValidId(deviceId) && deviceId.size() <= 64 &&
         isValidDeviceSession(incoming()) &&
         incoming().deviceId == existing().deviceId &&
         incoming().firstSeenAt == existing().firstSeenAt &&
@@ -220,11 +220,11 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Immutable Download Event Audit Log (zero PII, public bounded read, immutable writes)
+    // Immutable Download Event Audit Log (zero PII, bounded public list, admin single-doc get, immutable writes)
     match /download_events/{eventId} {
-      allow get: if isValidId(eventId);
+      allow get: if isValidId(eventId) && eventId.size() <= 64 && isAdmin();
       allow list: if request.query.limit != null && request.query.limit <= 20;
-      allow create: if isValidId(eventId) &&
+      allow create: if isValidId(eventId) && eventId.size() <= 64 &&
         isValidDownloadEvent(incoming()) &&
         incoming().eventId == eventId &&
         incoming().createdAt == request.time &&

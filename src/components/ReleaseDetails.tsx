@@ -24,7 +24,6 @@ export function ReleaseDetails({
 }: ReleaseDetailsProps) {
   const activeRelease =
     releases.find((rel) => rel.tag === selectedTag) ?? releases[0];
-  const activeFirebaseDownloads = releaseStatsMap[activeRelease.tag] ?? 0;
 
   return (
     <section id="releases" className="scroll-mt-20 grid gap-6 lg:grid-cols-12 items-start">
@@ -64,13 +63,6 @@ export function ReleaseDetails({
             <dt className="text-zinc-400">APK Package Size</dt>
             <dd className="font-mono font-medium text-zinc-200 tabular-nums">
               {formatMegabytes(activeRelease.sizeBytes)}
-            </dd>
-          </div>
-
-          <div className="flex items-center justify-between gap-4 py-3">
-            <dt className="text-zinc-400">Tracked Downloads (Firebase)</dt>
-            <dd className="font-mono font-semibold text-cyan-300 tabular-nums">
-              {activeFirebaseDownloads.toLocaleString()}
             </dd>
           </div>
 

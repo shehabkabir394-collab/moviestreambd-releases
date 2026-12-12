@@ -130,6 +130,9 @@ export default function App() {
   const [recentEvents, setRecentEvents] = useState<DownloadEventRecord[]>([]);
   const [isRefreshingAnalytics, setIsRefreshingAnalytics] =
     useState<boolean>(false);
+  const [analyticsSyncError, setAnalyticsSyncError] = useState<string | null>(
+    null
+  );
 
   const refreshAnalyticsSnapshots = useCallback(async () => {
     setIsRefreshingAnalytics(true);
@@ -142,20 +145,42 @@ export default function App() {
       setActivity(activityCounts);
       setReleaseStatsMap(perRelease);
       setRecentEvents(events);
+      setAnalyticsSyncError(null);
     } catch {
-      // Structured Firestore error context is already logged by handleFirestoreError
+      setAnalyticsSyncError(
+        'Live analytics temporarily unavailable — APK downloads remain active.'
+      );
     } finally {
       setIsRefreshingAnalytics(false);
     }
   }, []);
 
   useEffect(() => {
-    const unsubOverview = subscribeToAnalyticsOverview(setOverview);
-    const unsubDaily = subscribeToDailyStats(todayKey, setDailyStats);
+    const handleSyncError = () => {
+      setAnalyticsSyncError(
+        'Live analytics temporarily unavailable — APK downloads remain active.'
+      );
+    };
+
+    const unsubOverview = subscribeToAnalyticsOverview((data) => {
+      setOverview(data);
+      setAnalyticsSyncError(null);
+    }, handleSyncError);
+
+    const unsubDaily = subscribeToDailyStats(
+      todayKey,
+      (data) => {
+        setDailyStats(data);
+        setAnalyticsSyncError(null);
+      },
+      handleSyncError
+    );
 
     registerDeviceHeartbeat()
-      .then(() => refreshAnalyticsSnapshots())
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        void refreshAnalyticsSnapshots();
+      });
 
     return () => {
       unsubOverview();
@@ -224,7 +249,12 @@ export default function App() {
 
         if (parsed.length > 0) {
           setReleases(parsed);
-          setSelectedTag(parsed[0].tag);
+          setSelectedTag((prev) =>
+            prev === SEED_RELEASES[0].tag ||
+            !parsed.some((item) => item.tag === prev)
+              ? parsed[0].tag
+              : prev
+          );
           setIsLiveSynced(true);
         }
       })
@@ -401,10 +431,11 @@ export default function App() {
           releases={releases}
           recentEvents={recentEvents}
           isRefreshing={isRefreshingAnalytics}
+          syncError={analyticsSyncError}
           onRefresh={() => {
-            void registerDeviceHeartbeat(true).then(() =>
-              refreshAnalyticsSnapshots()
-            );
+            void registerDeviceHeartbeat(true)
+              .catch(() => {})
+              .finally(() => refreshAnalyticsSnapshots());
           }}
         />
 

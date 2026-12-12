@@ -59,7 +59,7 @@ export interface DownloadEventRecord {
 const DEVICE_ID_STORAGE_KEY = 'msbd_device_id';
 const HEARTBEAT_STORAGE_KEY = 'msbd_last_heartbeat_at';
 const HEARTBEAT_INTERVAL_MS = 3 * 60 * 1000;
-const RELEASE_TAG_REGEX = /^v[0-9]+\.[0-9]+\.[0-9]+$/;
+const RELEASE_TAG_REGEX = /^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9._-]+)?$/;
 
 function sanitizeId(raw: string, maxLength = 64): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, maxLength);
@@ -100,7 +100,7 @@ export function getTodayDateKey(): string {
 }
 
 export function sanitizeReleaseId(tag: string): string {
-  return sanitizeId(tag.replace(/\./g, '_'), 64);
+  return sanitizeId(tag.replace(/[^a-zA-Z0-9_-]/g, '_'), 64);
 }
 
 function normalizeReleaseTag(tag: string): string {
@@ -348,7 +348,8 @@ export async function recordApkDownload(
 }
 
 export function subscribeToAnalyticsOverview(
-  onData: (data: AnalyticsOverviewData) => void
+  onData: (data: AnalyticsOverviewData) => void,
+  onError?: (error: Error) => void
 ): Unsubscribe {
   const path = 'analytics/overview';
   return onSnapshot(
@@ -365,14 +366,23 @@ export function subscribeToAnalyticsOverview(
       });
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch (wrapped) {
+        if (onError) {
+          onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+          return;
+        }
+        throw wrapped;
+      }
     }
   );
 }
 
 export function subscribeToDailyStats(
   dateKey: string,
-  onData: (data: DailyStatsData) => void
+  onData: (data: DailyStatsData) => void,
+  onError?: (error: Error) => void
 ): Unsubscribe {
   const path = `daily_stats/${dateKey}`;
   return onSnapshot(
@@ -391,7 +401,15 @@ export function subscribeToDailyStats(
       });
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch (wrapped) {
+        if (onError) {
+          onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+          return;
+        }
+        throw wrapped;
+      }
     }
   );
 }

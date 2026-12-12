@@ -22,6 +22,7 @@ interface AppAnalyticsCardProps {
   releases: AppRelease[];
   recentEvents: DownloadEventRecord[];
   isRefreshing: boolean;
+  syncError?: string | null;
   onRefresh: () => void;
 }
 
@@ -46,6 +47,7 @@ export function AppAnalyticsCard({
   releases,
   recentEvents,
   isRefreshing,
+  syncError,
   onRefresh,
 }: AppAnalyticsCardProps) {
   const [showDetails, setShowDetails] = useState(false);
@@ -73,7 +75,7 @@ export function AppAnalyticsCard({
       hint: 'Devices active in last 24 hours',
     },
     {
-      label: 'New today',
+      label: 'Downloads today',
       value: dailyStats.downloads,
       accentClass: 'border-t-2 border-t-[#A3E635]',
       valueClass: 'text-[#A3E635]',
@@ -170,6 +172,15 @@ export function AppAnalyticsCard({
           </div>
         ))}
       </div>
+
+      {syncError ? (
+        <p
+          role="status"
+          className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/10 px-3 py-2 text-xs text-amber-200"
+        >
+          {syncError}
+        </p>
+      ) : null}
 
       {/* Public Version Breakdown & Recent Download Feed */}
       {showDetails && (

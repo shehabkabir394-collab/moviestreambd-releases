@@ -60,8 +60,8 @@
         "tag": {
           "type": "string",
           "maxLength": 32,
-          "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
-          "description": "Semantic version tag such as v1.0.22."
+          "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+(-[a-zA-Z0-9._-]+)?$",
+          "description": "Semantic version tag such as v1.0.22 or v1.0.23-beta."
         },
         "downloads": {
           "type": "integer",
@@ -99,7 +99,7 @@
         "lastReleaseTag": {
           "type": "string",
           "maxLength": 32,
-          "pattern": "^(none|v[0-9]+\\.[0-9]+\\.[0-9]+)$",
+          "pattern": "^(none|v[0-9]+\\.[0-9]+\\.[0-9]+(-[a-zA-Z0-9._-]+)?)$",
           "description": "Most recent release tag downloaded by this device, or 'none'."
         },
         "lastActiveDate": {
@@ -131,7 +131,7 @@
     },
     "DownloadEvent": {
       "title": "DownloadEvent",
-      "description": "Immutable download audit event readable only by verified admins.",
+      "description": "Immutable download audit event (zero PII) with bounded public feed read (limit <= 20) and admin single-doc access.",
       "type": "object",
       "properties": {
         "eventId": {
@@ -149,7 +149,7 @@
         "releaseTag": {
           "type": "string",
           "maxLength": 32,
-          "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
+          "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+(-[a-zA-Z0-9._-]+)?$",
           "description": "APK tag downloaded."
         },
         "platform": {
@@ -210,7 +210,7 @@
     },
     "/download_events/{eventId}": {
       "schema": { "$ref": "#/entities/DownloadEvent" },
-      "description": "Immutable download event log, readable only by verified admins."
+      "description": "Immutable download event log (zero PII), bounded public list (limit <= 20) and admin single-doc reads."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminUser" },

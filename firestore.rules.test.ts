@@ -93,7 +93,7 @@ export const DIRTY_DOZEN_CASES = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '10. Unauthorized list on download_events',
+    name: '10. Unbounded list on download_events',
     path: 'download_events',
     op: 'list',
     auth: null,
@@ -101,9 +101,9 @@ export const DIRTY_DOZEN_CASES = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    name: '11. Unverified email admin spoof on download_events',
-    path: 'download_events',
-    op: 'list',
+    name: '11. Unverified email admin spoof on download_events single-doc get',
+    path: 'download_events/evt_1',
+    op: 'get',
     auth: { uid: 'spoof', token: { email: 'islamshehab845@gmail.com', email_verified: false } },
     payload: null,
     expected: 'PERMISSION_DENIED',
