@@ -92,7 +92,7 @@ export const SEED_RELEASES: AppRelease[] = [
     publishedAt: '2026-12-09T20:17:29Z',
     notes: 'Automated Android APK build #22.',
     htmlUrl: `https://github.com/${GITHUB_REPO}/releases/tag/v1.0.22`,
-    latestApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.22/MovieStreamBD-latest.apk`,
+    latestApkUrl: LATEST_DIRECT_APK_URL,
     versionedApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.22/MovieStreamBD-v1.0.22.apk`,
     sizeBytes: 5390232,
     totalDownloads: 19,

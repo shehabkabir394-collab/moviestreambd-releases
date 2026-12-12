@@ -106,14 +106,16 @@ export default function App() {
           .slice(0, 6)
           .map((item) => {
             const assets = Array.isArray(item.assets) ? item.assets : [];
+            const apkAssets = assets.filter((a) =>
+              a.name?.toLowerCase().endsWith('.apk')
+            );
             const latestAsset =
-              assets.find((a) => a.name?.toLowerCase().includes('latest.apk')) ??
+              apkAssets.find((a) => a.name?.toLowerCase().includes('latest.apk')) ??
+              apkAssets[0] ??
               assets[0];
             const versionedAsset =
-              assets.find(
-                (a) =>
-                  a.name?.toLowerCase().endsWith('.apk') &&
-                  !a.name?.toLowerCase().includes('latest.apk')
+              apkAssets.find(
+                (a) => !a.name?.toLowerCase().includes('latest.apk')
               ) ?? latestAsset;
 
             const totalDownloads = assets.reduce(
