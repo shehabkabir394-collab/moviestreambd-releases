@@ -27,6 +27,8 @@ interface AppAnalyticsCardProps {
   user: User | null;
   isAdmin: boolean;
   isRefreshing: boolean;
+  isSigningIn: boolean;
+  authError: string | null;
   onRefresh: () => void;
   onSignInAdmin: () => void;
   onSignOutAdmin: () => void;
@@ -55,6 +57,8 @@ export function AppAnalyticsCard({
   user,
   isAdmin,
   isRefreshing,
+  isSigningIn,
+  authError,
   onRefresh,
   onSignInAdmin,
   onSignOutAdmin,
@@ -150,10 +154,11 @@ export function AppAnalyticsCard({
             <button
               type="button"
               onClick={onSignInAdmin}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white"
+              disabled={isSigningIn}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <LogIn className="h-3.5 w-3.5" />
-              <span>Owner Login</span>
+              <span>{isSigningIn ? 'Signing in...' : 'Owner Login'}</span>
             </button>
           ) : (
             <div className="flex items-center gap-2">
@@ -188,6 +193,23 @@ export function AppAnalyticsCard({
           )}
         </div>
       </div>
+
+      {authError ? (
+        <div
+          role="alert"
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-2.5 text-xs text-amber-200"
+        >
+          <span>{authError}</span>
+          <a
+            href={typeof window !== 'undefined' ? window.location.href : '#'}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 font-semibold underline underline-offset-2 text-amber-100 hover:text-white"
+          >
+            Open in full tab
+          </a>
+        </div>
+      ) : null}
 
       {/* 5 Metric Tiles Grid */}
       <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 gap-3.5">

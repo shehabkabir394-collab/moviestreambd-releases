@@ -24,9 +24,51 @@ export function isVerifiedAdmin(user: User | null): boolean {
   );
 }
 
-export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+export interface GoogleSignInResult {
+  user: User | null;
+  errorMessage: string | null;
+}
+
+let pendingSignInPromise: Promise<GoogleSignInResult> | null = null;
+
+export async function signInWithGoogle(): Promise<GoogleSignInResult> {
+  if (pendingSignInPromise) {
+    return pendingSignInPromise;
+  }
+
+  pendingSignInPromise = signInWithPopup(auth, googleProvider)
+    .then((result) => ({ user: result.user, errorMessage: null }))
+    .catch((error: unknown) => {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+      if (
+        code === 'auth/cancelled-popup-request' ||
+        code === 'auth/popup-closed-by-user'
+      ) {
+        return { user: null, errorMessage: null };
+      }
+      if (code === 'auth/popup-blocked') {
+        return {
+          user: null,
+          errorMessage:
+            'Popup was blocked by your browser or preview frame. Allow popups for this site or open the app in a full browser tab to sign in.',
+        };
+      }
+      return {
+        user: null,
+        errorMessage:
+          error instanceof Error
+            ? error.message
+            : 'Unable to sign in right now. Please try again.',
+      };
+    })
+    .finally(() => {
+      pendingSignInPromise = null;
+    });
+
+  return pendingSignInPromise;
 }
 
 export async function signOutAdmin(): Promise<void> {

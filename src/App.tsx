@@ -138,6 +138,8 @@ export default function App() {
   const [recentEvents, setRecentEvents] = useState<DownloadEventRecord[]>([]);
   const [isRefreshingAnalytics, setIsRefreshingAnalytics] =
     useState<boolean>(false);
+  const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const isAdmin = isVerifiedAdmin(user);
 
@@ -199,10 +201,19 @@ export default function App() {
   );
 
   const handleSignInAdmin = useCallback(() => {
-    void signInWithGoogle().catch((error) => {
-      console.error('Owner sign-in failed:', error);
-    });
-  }, []);
+    if (isSigningIn) return;
+    setAuthError(null);
+    setIsSigningIn(true);
+    void signInWithGoogle()
+      .then((result) => {
+        if (result.errorMessage) {
+          setAuthError(result.errorMessage);
+        }
+      })
+      .finally(() => {
+        setIsSigningIn(false);
+      });
+  }, [isSigningIn]);
 
   const handleSignOutAdmin = useCallback(() => {
     void signOutAdmin().catch((error) => {
@@ -441,6 +452,8 @@ export default function App() {
           user={user}
           isAdmin={isAdmin}
           isRefreshing={isRefreshingAnalytics}
+          isSigningIn={isSigningIn}
+          authError={authError}
           onRefresh={() => {
             void registerDeviceHeartbeat(true).then(() =>
               refreshAnalyticsSnapshots()
