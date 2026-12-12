@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, ExternalLink, ShieldCheck } from 'lucide-react';
+import { Download, ShieldCheck } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { ScreenshotShowcase } from './components/ScreenshotShowcase';
 import { LightboxModal } from './components/LightboxModal';
@@ -270,16 +270,6 @@ export default function App() {
                   Download MovieStream BD APK ({latestRelease.tag} · {latestSize})
                 </span>
               </a>
-
-              <a
-                href={GITHUB_RELEASES_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-5 py-3.5 text-sm font-medium text-zinc-200 transition-colors hover:bg-white/10 min-h-[46px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              >
-                <span>View GitHub Releases</span>
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              </a>
             </div>
           </div>
         </section>
@@ -402,16 +392,8 @@ export default function App() {
       </main>
 
       <footer className="border-t border-white/10 py-8 text-center text-xs text-zinc-500">
-        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-center justify-between gap-3 px-4 sm:px-6">
-          <span>MovieStream BD · Official Android APK Releases</span>
-          <a
-            href={GITHUB_RELEASES_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-zinc-300 transition-colors"
-          >
-            github.com/shehabkabir394-collab/moviestreambd-releases
-          </a>
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <span>MovieStream BD Official · Safe, Fast &amp; Lightweight Android Release</span>
         </div>
       </footer>
 
