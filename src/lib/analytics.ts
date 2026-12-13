@@ -117,7 +117,13 @@ function generateEventId(): string {
   return sanitizeId(`evt_${randomPart}`, 64);
 }
 
+let heartbeatInFlight: Promise<void> | null = null;
+
 export async function registerDeviceHeartbeat(force = false): Promise<void> {
+  if (!force && heartbeatInFlight) {
+    return heartbeatInFlight;
+  }
+
   const now = Date.now();
   if (!force) {
     try {
@@ -138,87 +144,98 @@ export async function registerDeviceHeartbeat(force = false): Promise<void> {
   const overviewRef = doc(db, 'analytics', 'overview');
   const dailyRef = doc(db, 'daily_stats', todayKey);
 
-  try {
-    await runTransaction(db, async (tx) => {
-      const [deviceSnap, overviewSnap, dailySnap] = await Promise.all([
-        tx.get(deviceRef),
-        tx.get(overviewRef),
-        tx.get(dailyRef),
-      ]);
-
-      const isNewDevice = !deviceSnap.exists();
-      const prevActiveDate = isNewDevice
-        ? ''
-        : String(deviceSnap.data()?.lastActiveDate || '');
-      const isNewActiveToday = isNewDevice || prevActiveDate !== todayKey;
-
-      if (isNewDevice) {
-        tx.set(deviceRef, {
-          deviceId,
-          platform,
-          downloadCount: 0,
-          lastReleaseTag: 'none',
-          lastActiveDate: todayKey,
-          firstSeenAt: serverTimestamp(),
-          lastSeenAt: serverTimestamp(),
-        });
-      } else {
-        tx.update(deviceRef, {
-          platform,
-          lastActiveDate: todayKey,
-          lastSeenAt: serverTimestamp(),
-        });
-      }
-
-      if (isNewDevice) {
-        if (!overviewSnap.exists()) {
-          tx.set(overviewRef, {
-            totalDownloads: 0,
-            uniqueDevices: 1,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          const prevDownloads = Number(overviewSnap.data()?.totalDownloads ?? 0);
-          const prevDevices = Number(overviewSnap.data()?.uniqueDevices ?? 0);
-          tx.update(overviewRef, {
-            totalDownloads: prevDownloads,
-            uniqueDevices: prevDevices + 1,
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
-
-      if (isNewDevice || isNewActiveToday) {
-        if (!dailySnap.exists()) {
-          tx.set(dailyRef, {
-            dateKey: todayKey,
-            downloads: 0,
-            newDevices: isNewDevice ? 1 : 0,
-            activeDevices: 1,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          const prevDownloads = Number(dailySnap.data()?.downloads ?? 0);
-          const prevNew = Number(dailySnap.data()?.newDevices ?? 0);
-          const prevActive = Number(dailySnap.data()?.activeDevices ?? 0);
-          tx.update(dailyRef, {
-            downloads: prevDownloads,
-            newDevices: prevNew + (isNewDevice ? 1 : 0),
-            activeDevices: prevActive + 1,
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
-    });
-
+  const runHeartbeat = async (): Promise<void> => {
     try {
-      localStorage.setItem(HEARTBEAT_STORAGE_KEY, String(Date.now()));
-    } catch {
-      // Ignore storage errors
+      await runTransaction(db, async (tx) => {
+        const [deviceSnap, overviewSnap, dailySnap] = await Promise.all([
+          tx.get(deviceRef),
+          tx.get(overviewRef),
+          tx.get(dailyRef),
+        ]);
+
+        const isNewDevice = !deviceSnap.exists();
+        const prevActiveDate = isNewDevice
+          ? ''
+          : String(deviceSnap.data()?.lastActiveDate || '');
+        const isNewActiveToday = isNewDevice || prevActiveDate !== todayKey;
+
+        if (isNewDevice) {
+          tx.set(deviceRef, {
+            deviceId,
+            platform,
+            downloadCount: 0,
+            lastReleaseTag: 'none',
+            lastActiveDate: todayKey,
+            firstSeenAt: serverTimestamp(),
+            lastSeenAt: serverTimestamp(),
+          });
+        } else {
+          tx.update(deviceRef, {
+            platform,
+            lastActiveDate: todayKey,
+            lastSeenAt: serverTimestamp(),
+          });
+        }
+
+        if (isNewDevice) {
+          if (!overviewSnap.exists()) {
+            tx.set(overviewRef, {
+              totalDownloads: 0,
+              uniqueDevices: 1,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            const prevDownloads = Number(overviewSnap.data()?.totalDownloads ?? 0);
+            const prevDevices = Number(overviewSnap.data()?.uniqueDevices ?? 0);
+            tx.update(overviewRef, {
+              totalDownloads: prevDownloads,
+              uniqueDevices: prevDevices + 1,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+
+        if (isNewDevice || isNewActiveToday) {
+          if (!dailySnap.exists()) {
+            tx.set(dailyRef, {
+              dateKey: todayKey,
+              downloads: 0,
+              newDevices: isNewDevice ? 1 : 0,
+              activeDevices: 1,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            const prevDownloads = Number(dailySnap.data()?.downloads ?? 0);
+            const prevNew = Number(dailySnap.data()?.newDevices ?? 0);
+            const prevActive = Number(dailySnap.data()?.activeDevices ?? 0);
+            tx.update(dailyRef, {
+              downloads: prevDownloads,
+              newDevices: prevNew + (isNewDevice ? 1 : 0),
+              activeDevices: prevActive + 1,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+      });
+
+      try {
+        localStorage.setItem(HEARTBEAT_STORAGE_KEY, String(Date.now()));
+      } catch {
+        // Ignore storage errors
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `devices/${deviceId}`);
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `devices/${deviceId}`);
-  }
+  };
+
+  const task = runHeartbeat().finally(() => {
+    if (heartbeatInFlight === task) {
+      heartbeatInFlight = null;
+    }
+  });
+
+  heartbeatInFlight = task;
+  return task;
 }
 
 export async function recordApkDownload(
