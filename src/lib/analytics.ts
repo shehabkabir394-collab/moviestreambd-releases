@@ -106,7 +106,7 @@ export function sanitizeReleaseId(tag: string): string {
 function normalizeReleaseTag(tag: string): string {
   const trimmed = tag.trim().slice(0, 32);
   if (RELEASE_TAG_REGEX.test(trimmed)) return trimmed;
-  return 'v1.0.22';
+  return 'v1.0.27';
 }
 
 function generateEventId(): string {

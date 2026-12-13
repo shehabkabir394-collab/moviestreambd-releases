@@ -103,10 +103,29 @@ const INSTALL_STEPS = [
   },
 ];
 
+const RELEASES_CACHE_KEY = 'msbd_cached_releases_v1';
+
+function getInitialReleases(): AppRelease[] {
+  try {
+    const raw = localStorage.getItem(RELEASES_CACHE_KEY);
+    if (!raw) return SEED_RELEASES;
+    const parsed = JSON.parse(raw) as AppRelease[];
+    if (!Array.isArray(parsed) || parsed.length === 0 || !parsed[0]?.tag) {
+      return SEED_RELEASES;
+    }
+    const cachedDate = Date.parse(parsed[0].publishedAt || '') || 0;
+    const seedDate = Date.parse(SEED_RELEASES[0].publishedAt || '') || 0;
+    return cachedDate >= seedDate ? parsed : SEED_RELEASES;
+  } catch {
+    return SEED_RELEASES;
+  }
+}
+
 export default function App() {
-  const [releases, setReleases] = useState<AppRelease[]>(SEED_RELEASES);
-  const [selectedTag, setSelectedTag] = useState<string>(SEED_RELEASES[0].tag);
+  const [releases, setReleases] = useState<AppRelease[]>(getInitialReleases);
+  const [selectedTag, setSelectedTag] = useState<string>(() => getInitialReleases()[0].tag);
   const [isLiveSynced, setIsLiveSynced] = useState<boolean>(false);
+  const [isSyncingReleases, setIsSyncingReleases] = useState<boolean>(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const [overview, setOverview] = useState<AnalyticsOverviewData>({
@@ -197,73 +216,194 @@ export default function App() {
     [refreshAnalyticsSnapshots]
   );
 
+  const parseGitHubPayload = useCallback(
+    (data: GitHubReleaseResponse[]): AppRelease[] => {
+      return data
+        .filter((item) => !item.draft && item.tag_name)
+        .sort(
+          (a, b) =>
+            (Date.parse(b.published_at || '') || 0) -
+            (Date.parse(a.published_at || '') || 0)
+        )
+        .slice(0, 6)
+        .map((item) => {
+          const assets = Array.isArray(item.assets) ? item.assets : [];
+          const apkAssets = assets.filter((a) =>
+            a.name?.toLowerCase().endsWith('.apk')
+          );
+          const latestAsset =
+            apkAssets.find((a) => a.name?.toLowerCase().includes('latest.apk')) ??
+            apkAssets[0] ??
+            assets[0];
+          const versionedAsset =
+            apkAssets.find(
+              (a) => !a.name?.toLowerCase().includes('latest.apk')
+            ) ?? latestAsset;
+
+          const totalDownloads = assets.reduce(
+            (sum, a) => sum + (a.download_count ?? 0),
+            0
+          );
+          const rawDigest = versionedAsset?.digest ?? latestAsset?.digest ?? '';
+          const sha256 = rawDigest.replace(/^sha256:/i, '');
+
+          return {
+            tag: item.tag_name ?? 'v1.0.0',
+            name: item.name || `MovieStream BD ${item.tag_name}`,
+            publishedAt: item.published_at || '',
+            notes: (item.body || 'Automated Android APK build.').trim(),
+            htmlUrl: item.html_url || GITHUB_RELEASES_URL,
+            latestApkUrl:
+              latestAsset?.browser_download_url || LATEST_DIRECT_APK_URL,
+            versionedApkUrl:
+              versionedAsset?.browser_download_url ||
+              latestAsset?.browser_download_url ||
+              LATEST_DIRECT_APK_URL,
+            sizeBytes: versionedAsset?.size ?? latestAsset?.size ?? 2105124,
+            totalDownloads,
+            sha256,
+          };
+        });
+    },
+    []
+  );
+
+  const applySyncedReleases = useCallback((parsed: AppRelease[]) => {
+    if (parsed.length === 0) return;
+    setReleases((prev) => {
+      const prevLatestTag = prev[0]?.tag;
+      setSelectedTag((current) =>
+        current === prevLatestTag || !parsed.some((item) => item.tag === current)
+          ? parsed[0].tag
+          : current
+      );
+      return parsed;
+    });
+    setIsLiveSynced(true);
+    try {
+      localStorage.setItem(RELEASES_CACHE_KEY, JSON.stringify(parsed));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const syncReleases = useCallback(
+    async (force = false, signal?: AbortSignal) => {
+      setIsSyncingReleases(true);
+      try {
+        // 1. Try local full-stack proxy (/api/releases) — avoids client-side GitHub rate limits
+        try {
+          const proxyRes = await fetch(
+            `./api/releases${force ? '?force=1' : ''}`,
+            {
+              signal,
+              cache: 'no-store',
+              headers: { Accept: 'application/json' },
+            }
+          );
+          if (proxyRes.ok) {
+            const ct = proxyRes.headers.get('content-type') || '';
+            if (ct.includes('application/json')) {
+              const payload = (await proxyRes.json()) as {
+                ok?: boolean;
+                releases?: AppRelease[];
+              };
+              if (
+                payload?.ok &&
+                Array.isArray(payload.releases) &&
+                payload.releases.length > 0
+              ) {
+                applySyncedReleases(payload.releases);
+                return;
+              }
+            }
+          }
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') throw err;
+        }
+
+        // 2. Fallback to GitHub REST API directly (for static hosting like GitHub Pages)
+        try {
+          const ghRes = await fetch(GITHUB_RELEASES_API, {
+            signal,
+            cache: 'no-store',
+            headers: { Accept: 'application/vnd.github+json' },
+          });
+          if (ghRes.ok) {
+            const data = (await ghRes.json()) as GitHubReleaseResponse[] | null;
+            if (Array.isArray(data) && data.length > 0) {
+              const parsed = parseGitHubPayload(data);
+              if (parsed.length > 0) {
+                applySyncedReleases(parsed);
+                return;
+              }
+            }
+          }
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') throw err;
+        }
+
+        // 3. Fallback to CI-baked static snapshot (./releases.json) if available
+        try {
+          const snapRes = await fetch('./releases.json', {
+            signal,
+            cache: 'no-store',
+          });
+          if (snapRes.ok) {
+            const ct = snapRes.headers.get('content-type') || '';
+            if (ct.includes('application/json')) {
+              const data = (await snapRes.json()) as GitHubReleaseResponse[] | null;
+              if (Array.isArray(data) && data.length > 0) {
+                const parsed = parseGitHubPayload(data);
+                if (parsed.length > 0) {
+                  applySyncedReleases(parsed);
+                }
+              }
+            }
+          }
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') throw err;
+        }
+      } catch {
+        // Keep cached/seeded real release data silently
+      } finally {
+        setIsSyncingReleases(false);
+      }
+    },
+    [applySyncedReleases, parseGitHubPayload]
+  );
+
   useEffect(() => {
     const controller = new AbortController();
+    let lastCheckedAt = Date.now();
 
-    fetch(GITHUB_RELEASES_API, { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: GitHubReleaseResponse[] | null) => {
-        if (!Array.isArray(data) || data.length === 0) return;
+    void syncReleases(false, controller.signal);
 
-        const parsed: AppRelease[] = data
-          .filter((item) => !item.draft && item.tag_name)
-          .slice(0, 6)
-          .map((item) => {
-            const assets = Array.isArray(item.assets) ? item.assets : [];
-            const apkAssets = assets.filter((a) =>
-              a.name?.toLowerCase().endsWith('.apk')
-            );
-            const latestAsset =
-              apkAssets.find((a) => a.name?.toLowerCase().includes('latest.apk')) ??
-              apkAssets[0] ??
-              assets[0];
-            const versionedAsset =
-              apkAssets.find(
-                (a) => !a.name?.toLowerCase().includes('latest.apk')
-              ) ?? latestAsset;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        lastCheckedAt = Date.now();
+        void syncReleases(false, controller.signal);
+      }
+    }, 60_000);
 
-            const totalDownloads = assets.reduce(
-              (sum, a) => sum + (a.download_count ?? 0),
-              0
-            );
-            const rawDigest = versionedAsset?.digest ?? latestAsset?.digest ?? '';
-            const sha256 = rawDigest.replace(/^sha256:/i, '');
+    const handleResumeSync = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastCheckedAt < 15_000) return;
+      lastCheckedAt = now;
+      void syncReleases(false, controller.signal);
+    };
 
-            return {
-              tag: item.tag_name ?? 'v1.0.0',
-              name: item.name || `MovieStream BD ${item.tag_name}`,
-              publishedAt: item.published_at || '',
-              notes: (item.body || 'Automated Android APK build.').trim(),
-              htmlUrl: item.html_url || GITHUB_RELEASES_URL,
-              latestApkUrl:
-                latestAsset?.browser_download_url || LATEST_DIRECT_APK_URL,
-              versionedApkUrl:
-                versionedAsset?.browser_download_url ||
-                latestAsset?.browser_download_url ||
-                LATEST_DIRECT_APK_URL,
-              sizeBytes: versionedAsset?.size ?? latestAsset?.size ?? 5390232,
-              totalDownloads,
-              sha256,
-            };
-          });
+    document.addEventListener('visibilitychange', handleResumeSync);
+    window.addEventListener('focus', handleResumeSync);
 
-        if (parsed.length > 0) {
-          setReleases(parsed);
-          setSelectedTag((prev) =>
-            prev === SEED_RELEASES[0].tag ||
-            !parsed.some((item) => item.tag === prev)
-              ? parsed[0].tag
-              : prev
-          );
-          setIsLiveSynced(true);
-        }
-      })
-      .catch(() => {
-        // Keep seeded real release data silently if offline or rate-limited
-      });
-
-    return () => controller.abort();
-  }, []);
+    return () => {
+      controller.abort();
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleResumeSync);
+      window.removeEventListener('focus', handleResumeSync);
+    };
+  }, [syncReleases]);
 
   const latestRelease = releases[0];
   const latestSize = formatMegabytes(latestRelease.sizeBytes);
@@ -484,6 +624,8 @@ export default function App() {
           selectedTag={selectedTag}
           onSelectTag={setSelectedTag}
           isLiveSynced={isLiveSynced}
+          isSyncing={isSyncingReleases}
+          onSyncReleases={() => void syncReleases(true)}
           releaseStatsMap={releaseStatsMap}
           onDownloadRelease={(tag) => handleTrackDownload(tag, 'release_details')}
         />
@@ -513,7 +655,9 @@ export default function App() {
                     {item.title}
                   </h3>
                   <p className="text-sm text-zinc-300 leading-relaxed">
-                    {item.description}
+                    {item.step === '1'
+                      ? `Tap Download MovieStream BD APK above. The universal build is ${latestSize} and downloads in a few seconds.`
+                      : item.description}
                   </p>
                   <p className="text-xs text-zinc-400">{item.bangla}</p>
                 </div>

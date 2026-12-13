@@ -1,4 +1,4 @@
-import { Download, ShieldCheck } from 'lucide-react';
+import { Download, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
   formatMegabytes,
   formatReleaseDate,
@@ -10,6 +10,8 @@ interface ReleaseDetailsProps {
   selectedTag: string;
   onSelectTag: (tag: string) => void;
   isLiveSynced: boolean;
+  isSyncing?: boolean;
+  onSyncReleases?: () => void;
   releaseStatsMap: Record<string, number>;
   onDownloadRelease: (tag: string) => void;
 }
@@ -19,6 +21,8 @@ export function ReleaseDetails({
   selectedTag,
   onSelectTag,
   isLiveSynced,
+  isSyncing = false,
+  onSyncReleases,
   releaseStatsMap,
   onDownloadRelease,
 }: ReleaseDetailsProps) {
@@ -93,10 +97,25 @@ export function ReleaseDetails({
             <h3 className="font-display text-lg font-bold text-white">Release History</h3>
             <p className="text-xs text-zinc-400 mt-0.5">
               {isLiveSynced
-                ? 'Synced automatically with latest builds'
-                : 'Official release builds'}
+                ? 'Synced live with GitHub Releases'
+                : 'Cached official release builds'}
             </p>
           </div>
+          {onSyncReleases ? (
+            <button
+              type="button"
+              onClick={onSyncReleases}
+              disabled={isSyncing}
+              aria-label="Sync releases from GitHub"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{isSyncing ? 'Syncing' : 'Sync'}</span>
+            </button>
+          ) : null}
         </div>
 
         <div className="mt-3 space-y-2">
