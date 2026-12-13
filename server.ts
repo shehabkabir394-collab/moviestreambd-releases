@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 
 interface GitHubAssetResponse {
   name?: string;
@@ -213,6 +212,16 @@ async function fetchLatestReleases(force = false): Promise<{
   throw new Error('Unable to fetch GitHub releases');
 }
 
+function getCliArg(flag: string): string | undefined {
+  const idx = process.argv.indexOf(flag);
+  if (idx !== -1 && idx + 1 < process.argv.length) {
+    return process.argv[idx + 1];
+  }
+  const prefix = `${flag}=`;
+  const match = process.argv.find((arg) => arg.startsWith(prefix));
+  return match ? match.slice(prefix.length) : undefined;
+}
+
 async function startServer() {
   const app = express();
   const distDir = path.resolve(process.cwd(), 'dist');
@@ -232,9 +241,11 @@ async function startServer() {
     }
   });
 
+  let vite: Awaited<ReturnType<typeof import('vite').createServer>> | null = null;
   if (!isProd) {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
+    const { createServer: createViteServer } = await import('vite');
+    vite = await createViteServer({
+      server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -245,10 +256,35 @@ async function startServer() {
     });
   }
 
-  const port = Number(process.env.PORT) || 3000;
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`Server listening on http://0.0.0.0:${port}`);
+  const cliPort = getCliArg('--port');
+  const cliHost = getCliArg('--host');
+  const port = Number(cliPort || process.env.PORT) || 3000;
+  const host = cliHost || '0.0.0.0';
+
+  const server = app.listen(port, host, () => {
+    console.log(`Server listening on http://${host}:${port}`);
   });
+
+  server.on('error', (err) => {
+    console.error('Server failed to start:', err);
+    process.exit(1);
+  });
+
+  const shutdown = () => {
+    server.close(() => {
+      if (vite) {
+        void vite.close().finally(() => process.exit(0));
+      } else {
+        process.exit(0);
+      }
+    });
+  };
+
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
 }
 
-void startServer();
+startServer().catch((err) => {
+  console.error('Fatal server startup error:', err);
+  process.exit(1);
+});
