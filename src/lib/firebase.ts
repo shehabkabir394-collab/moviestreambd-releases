@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { doc, getDocFromServer, initializeFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import analyticsFirebaseConfig from '../../analytics-firebase-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = initializeFirestore(
@@ -12,6 +13,15 @@ export const db = initializeFirestore(
   firebaseConfig.firestoreDatabaseId
 );
 export const auth = getAuth(app);
+
+const analyticsApp = initializeApp(analyticsFirebaseConfig, 'analytics-legacy');
+export const analyticsDb = initializeFirestore(
+  analyticsApp,
+  {
+    experimentalForceLongPolling: true,
+  },
+  analyticsFirebaseConfig.firestoreDatabaseId
+);
 
 export enum OperationType {
   CREATE = 'create',

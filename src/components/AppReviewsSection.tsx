@@ -163,11 +163,18 @@ export function AppReviewsSection({
       setRating(5);
       setSubmitSuccess(true);
     } catch (err) {
-      setFormError(
-        err instanceof Error && !err.message.startsWith('{')
-          ? err.message
-          : 'Could not submit your review right now. Please try again.'
-      );
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('Missing or insufficient permissions')) {
+        setFormError(
+          'Reviews require the updated firestore.rules to be published in Firebase Console for this project.'
+        );
+      } else {
+        setFormError(
+          err instanceof Error && !msg.startsWith('{')
+            ? msg
+            : 'Could not submit your review right now. Please try again.'
+        );
+      }
     } finally {
       setIsSubmitting(false);
     }

@@ -239,11 +239,17 @@ export default function App() {
         setIsLoadingReviews(false);
         setReviewsSyncError(null);
       },
-      () => {
+      (err) => {
         setIsLoadingReviews(false);
-        setReviewsSyncError(
-          'Live reviews are temporarily unavailable — please try again shortly.'
-        );
+        if (err.message.includes('Missing or insufficient permissions')) {
+          setReviewsSyncError(
+            'Publish the updated firestore.rules in Firebase Console (nomadic-house-gc43l) to enable live reviews.'
+          );
+        } else {
+          setReviewsSyncError(
+            'Live reviews are temporarily unavailable — please try again shortly.'
+          );
+        }
       }
     );
 

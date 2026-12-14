@@ -13,7 +13,11 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  analyticsDb as db,
+  handleFirestoreError,
+  OperationType,
+} from './firebase';
 
 export type ClientPlatform =
   | 'Android'
