@@ -5,6 +5,19 @@ import { ScreenshotShowcase } from './components/ScreenshotShowcase';
 import { LightboxModal } from './components/LightboxModal';
 import { ReleaseDetails } from './components/ReleaseDetails';
 import { AppAnalyticsCard } from './components/AppAnalyticsCard';
+import { AppReviewsSection } from './components/AppReviewsSection';
+import {
+  EMPTY_REVIEW_SUMMARY,
+  fetchRecentReviews,
+  getHelpfulVotedIds,
+  markReviewHelpful,
+  submitAppReview,
+  subscribeToRecentReviews,
+  subscribeToReviewSummary,
+  type AppReviewRecord,
+  type ReviewSummaryData,
+  type SubmitReviewInput,
+} from './lib/reviews';
 import {
   fetchActivityCounts,
   fetchRecentDownloadEvents,
@@ -153,6 +166,16 @@ export default function App() {
     null
   );
 
+  const [reviews, setReviews] = useState<AppReviewRecord[]>([]);
+  const [reviewSummary, setReviewSummary] = useState<ReviewSummaryData>(
+    EMPTY_REVIEW_SUMMARY
+  );
+  const [helpfulVotedIds, setHelpfulVotedIds] = useState<string[]>(() =>
+    getHelpfulVotedIds()
+  );
+  const [isLoadingReviews, setIsLoadingReviews] = useState<boolean>(true);
+  const [reviewsSyncError, setReviewsSyncError] = useState<string | null>(null);
+
   const refreshAnalyticsSnapshots = useCallback(async () => {
     setIsRefreshingAnalytics(true);
     try {
@@ -171,6 +194,21 @@ export default function App() {
       );
     } finally {
       setIsRefreshingAnalytics(false);
+    }
+  }, []);
+
+  const refreshReviews = useCallback(async () => {
+    setIsLoadingReviews(true);
+    try {
+      const latestReviews = await fetchRecentReviews();
+      setReviews(latestReviews);
+      setReviewsSyncError(null);
+    } catch {
+      setReviewsSyncError(
+        'Unable to sync live reviews right now. Please try again shortly.'
+      );
+    } finally {
+      setIsLoadingReviews(false);
     }
   }, []);
 
@@ -195,6 +233,29 @@ export default function App() {
       handleSyncError
     );
 
+    const unsubReviews = subscribeToRecentReviews(
+      (items) => {
+        setReviews(items);
+        setIsLoadingReviews(false);
+        setReviewsSyncError(null);
+      },
+      () => {
+        setIsLoadingReviews(false);
+        setReviewsSyncError(
+          'Live reviews are temporarily unavailable — please try again shortly.'
+        );
+      }
+    );
+
+    const unsubReviewSummary = subscribeToReviewSummary(
+      (summary) => {
+        setReviewSummary(summary);
+      },
+      () => {
+        // Fallback summary computed client-side from reviews
+      }
+    );
+
     registerDeviceHeartbeat()
       .catch(() => {})
       .finally(() => {
@@ -204,6 +265,8 @@ export default function App() {
     return () => {
       unsubOverview();
       unsubDaily();
+      unsubReviews();
+      unsubReviewSummary();
     };
   }, [todayKey, refreshAnalyticsSnapshots]);
 
@@ -215,6 +278,16 @@ export default function App() {
     },
     [refreshAnalyticsSnapshots]
   );
+
+  const handleSubmitReview = useCallback(async (input: SubmitReviewInput) => {
+    await submitAppReview(input);
+    setReviewsSyncError(null);
+  }, []);
+
+  const handleMarkHelpful = useCallback(async (reviewId: string) => {
+    await markReviewHelpful(reviewId);
+    setHelpfulVotedIds(getHelpfulVotedIds());
+  }, []);
 
   const parseGitHubPayload = useCallback(
     (data: GitHubReleaseResponse[]): AppRelease[] => {
@@ -561,6 +634,19 @@ export default function App() {
             <div className="mt-1 text-xs text-zinc-400">SHA-256 Signed APK</div>
           </div>
         </section>
+
+        {/* Community Ratings & App Reviews */}
+        <AppReviewsSection
+          reviews={reviews}
+          summary={reviewSummary}
+          releases={releases}
+          helpfulVotedIds={helpfulVotedIds}
+          isLoading={isLoadingReviews}
+          syncError={reviewsSyncError}
+          onSubmitReview={handleSubmitReview}
+          onMarkHelpful={handleMarkHelpful}
+          onRefresh={() => void refreshReviews()}
+        />
 
         {/* Live Firebase App Analytics Dashboard */}
         <AppAnalyticsCard

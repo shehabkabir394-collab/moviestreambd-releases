@@ -39,6 +39,7 @@ service cloud.firestore {
       return isSignedIn() &&
         request.auth.token.email_verified == true &&
         (
+          request.auth.token.email == 'shehabkhan267@gmail.com' ||
           request.auth.token.email == 'shehabkabir394@gmail.com' ||
           request.auth.token.email == 'islamshehab845@gmail.com' ||
           exists(/databases/$(database)/documents/admins/$(request.auth.uid))
@@ -100,6 +101,45 @@ service cloud.firestore {
         isValidPlatform(data.platform) &&
         data.source is string && data.source.size() <= 24 && data.source in ['hero', 'navbar', 'release_details'] &&
         data.createdAt is timestamp;
+    }
+
+    function isValidAppReview(data) {
+      return data.keys().hasAll([
+          'reviewId', 'deviceId', 'reviewerName', 'rating',
+          'comment', 'appVersion', 'platform', 'helpfulCount', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reviewId', 'deviceId', 'reviewerName', 'rating',
+          'comment', 'appVersion', 'platform', 'helpfulCount', 'createdAt'
+        ]) &&
+        isValidId(data.reviewId) && data.reviewId.size() <= 64 &&
+        isValidId(data.deviceId) && data.deviceId.size() <= 64 &&
+        data.reviewerName is string && data.reviewerName.trim().size() >= 2 && data.reviewerName.size() <= 50 &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.trim().size() >= 5 && data.comment.size() <= 500 &&
+        isValidReleaseTag(data.appVersion) &&
+        isValidPlatform(data.platform) &&
+        data.helpfulCount is int && data.helpfulCount >= 0 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReviewSummary(data) {
+      return data.keys().hasAll([
+          'totalReviews', 'ratingSum', 'star1', 'star2', 'star3', 'star4', 'star5', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'totalReviews', 'ratingSum', 'star1', 'star2', 'star3', 'star4', 'star5', 'updatedAt'
+        ]) &&
+        data.totalReviews is int && data.totalReviews >= 0 &&
+        data.ratingSum is int && data.ratingSum >= 0 &&
+        data.star1 is int && data.star1 >= 0 &&
+        data.star2 is int && data.star2 >= 0 &&
+        data.star3 is int && data.star3 >= 0 &&
+        data.star4 is int && data.star4 >= 0 &&
+        data.star5 is int && data.star5 >= 0 &&
+        data.totalReviews == (data.star1 + data.star2 + data.star3 + data.star4 + data.star5) &&
+        data.ratingSum == (data.star1 + data.star2 * 2 + data.star3 * 3 + data.star4 * 4 + data.star5 * 5) &&
+        data.updatedAt is timestamp;
     }
 
     // --- Collection Rules ---
@@ -231,6 +271,59 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         existsAfter(/databases/$(database)/documents/devices/$(incoming().deviceId));
       allow update, delete: if false;
+    }
+
+    // Public App Reviews (zero PII, open submission, bounded public list, helpful counter increment)
+    match /app_reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && reviewId.size() <= 64;
+      allow list: if request.query.limit != null && request.query.limit <= 30;
+      allow create: if isValidId(reviewId) && reviewId.size() <= 64 &&
+        isValidAppReview(incoming()) &&
+        incoming().reviewId == reviewId &&
+        incoming().helpfulCount == 0 &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/devices/$(incoming().deviceId));
+      allow update: if isValidId(reviewId) && reviewId.size() <= 64 &&
+        isValidAppReview(incoming()) &&
+        incoming().reviewId == existing().reviewId &&
+        incoming().deviceId == existing().deviceId &&
+        incoming().reviewerName == existing().reviewerName &&
+        incoming().rating == existing().rating &&
+        incoming().comment == existing().comment &&
+        incoming().appVersion == existing().appVersion &&
+        incoming().platform == existing().platform &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['helpfulCount']) &&
+        (isAdmin() || incoming().helpfulCount == existing().helpfulCount + 1);
+      allow delete: if isAdmin();
+    }
+
+    // Aggregate Review Summary ('summary' document only)
+    match /review_stats/{docId} {
+      allow get: if isValidId(docId) && docId == 'summary';
+      allow list: if isAdmin();
+      allow create: if isValidId(docId) && docId == 'summary' &&
+        isValidReviewSummary(incoming()) &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().totalReviews == 1);
+      allow update: if isValidId(docId) && docId == 'summary' &&
+        isValidReviewSummary(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalReviews', 'ratingSum', 'star1', 'star2', 'star3', 'star4', 'star5', 'updatedAt'
+        ]) &&
+        (
+          isAdmin() ||
+          (
+            incoming().totalReviews == existing().totalReviews + 1 &&
+            incoming().star1 >= existing().star1 && incoming().star1 <= existing().star1 + 1 &&
+            incoming().star2 >= existing().star2 && incoming().star2 <= existing().star2 + 1 &&
+            incoming().star3 >= existing().star3 && incoming().star3 <= existing().star3 + 1 &&
+            incoming().star4 >= existing().star4 && incoming().star4 <= existing().star4 + 1 &&
+            incoming().star5 >= existing().star5 && incoming().star5 <= existing().star5 + 1
+          )
+        );
+      allow delete: if false;
     }
 
     // Admin Role Documents

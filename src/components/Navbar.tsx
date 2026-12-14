@@ -21,6 +21,12 @@ export function Navbar({ latestDownloadUrl, onDownloadClick }: NavbarProps) {
           className="hidden md:flex items-center gap-7 text-sm font-medium text-zinc-400"
         >
           <a
+            href="#reviews"
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0 py-1"
+          >
+            Reviews
+          </a>
+          <a
             href="#analytics"
             className="hover:text-white transition-colors whitespace-nowrap shrink-0 py-1"
           >
@@ -31,12 +37,6 @@ export function Navbar({ latestDownloadUrl, onDownloadClick }: NavbarProps) {
             className="hover:text-white transition-colors whitespace-nowrap shrink-0 py-1"
           >
             Previews
-          </a>
-          <a
-            href="#features"
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0 py-1"
-          >
-            Features
           </a>
           <a
             href="#releases"

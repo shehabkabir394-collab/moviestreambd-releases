@@ -189,6 +189,123 @@
         }
       },
       "required": ["uid", "role"]
+    },
+    "AppReview": {
+      "title": "AppReview",
+      "description": "Public user review and star rating for MovieStream BD (zero PII).",
+      "type": "object",
+      "properties": {
+        "reviewId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique review document identifier."
+        },
+        "deviceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Anonymous device session identifier."
+        },
+        "reviewerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50,
+          "description": "Public display name chosen by the reviewer."
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Star rating from 1 to 5."
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500,
+          "description": "Written review feedback."
+        },
+        "appVersion": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+(-[a-zA-Z0-9._-]+)?$",
+          "description": "App release version tag reviewed."
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["Android", "iOS", "Windows", "macOS", "Linux", "Other"],
+          "maxLength": 16,
+          "description": "Detected client OS family."
+        },
+        "helpfulCount": {
+          "type": "integer",
+          "description": "Number of helpful votes on this review."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the review was submitted."
+        }
+      },
+      "required": [
+        "reviewId",
+        "deviceId",
+        "reviewerName",
+        "rating",
+        "comment",
+        "appVersion",
+        "platform",
+        "helpfulCount",
+        "createdAt"
+      ]
+    },
+    "ReviewSummary": {
+      "title": "ReviewSummary",
+      "description": "Aggregate rating summary and 1-5 star distribution.",
+      "type": "object",
+      "properties": {
+        "totalReviews": {
+          "type": "integer",
+          "description": "Total number of submitted reviews."
+        },
+        "ratingSum": {
+          "type": "integer",
+          "description": "Sum of all star ratings."
+        },
+        "star1": {
+          "type": "integer",
+          "description": "Count of 1-star reviews."
+        },
+        "star2": {
+          "type": "integer",
+          "description": "Count of 2-star reviews."
+        },
+        "star3": {
+          "type": "integer",
+          "description": "Count of 3-star reviews."
+        },
+        "star4": {
+          "type": "integer",
+          "description": "Count of 4-star reviews."
+        },
+        "star5": {
+          "type": "integer",
+          "description": "Count of 5-star reviews."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last summary update."
+        }
+      },
+      "required": [
+        "totalReviews",
+        "ratingSum",
+        "star1",
+        "star2",
+        "star3",
+        "star4",
+        "star5",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -215,6 +332,14 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Admin role records."
+    },
+    "/app_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/AppReview" },
+      "description": "Public user reviews and star ratings (zero PII), bounded public list (limit <= 30)."
+    },
+    "/review_stats/{docId}": {
+      "schema": { "$ref": "#/entities/ReviewSummary" },
+      "description": "Aggregate review count and star distribution (docId: 'summary')."
     }
   }
 }

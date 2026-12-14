@@ -7,6 +7,8 @@
 4. `devices/{deviceId}`: Must contain zero PII (no email, phone, IP, or name). `firstSeenAt` is immutable after creation; `lastSeenAt` must equal `request.time`. `downloadCount` may only increment by `+0` or `+1` per non-admin update.
 5. `download_events/{eventId}`: Immutable append-only audit log (`update` and `delete` always denied, zero PII). Requires an existing or atomically created `devices/{deviceId}` document via `existsAfter()`. Public list queries are strictly bounded (`limit <= 20`); single-document `get` is restricted to verified admins.
 6. `admins/{uid}`: Read-only to the matching authenticated UID or existing admin; client writes always denied.
+7. `app_reviews/{reviewId}`: Publicly readable (`get` and bounded `list` with `limit <= 30`) with zero PII. Anyone can create a valid review (`rating` 1..5, `reviewerName` 2..50 chars, `comment` 5..500 chars, `helpfulCount == 0`, `createdAt == request.time`, and an existing or atomically created `devices/{deviceId}` via `existsAfter()`). Non-admin updates can only increment `helpfulCount` by `+1`; deletes restricted to verified admins.
+8. `review_stats/summary`: Aggregate rating summary (`totalReviews`, `ratingSum`, `star1..star5`). Non-admin updates can only increment `totalReviews` by `+1`, `star1..star5` by a single `+1`, and `ratingSum` by the matching star weight (`1..5`) with `updatedAt == request.time`.
 
 ## 2. The "Dirty Dozen" Attack Payloads
 1. **Counter Inflation (`analytics/overview`)**: Set `totalDownloads: 999999` on update as an unauthenticated user -> MUST FAIL.
@@ -21,3 +23,6 @@
 10. **Unbounded Event Log Scraping (`download_events`)**: List `download_events` without `limit <= 20` or `get` individual `download_events/{eventId}` as non-admin -> MUST FAIL.
 11. **Unverified Admin Email Spoof (`download_events/evt_1`)**: Authenticate with admin email where `email_verified: false` -> MUST FAIL.
 12. **Self-Assigned Admin Privilege (`admins/attacker_uid`)**: Create `{ uid: "attacker_uid", role: "admin" }` -> MUST FAIL.
+13. **Out-of-Range Review Rating (`app_reviews/rev_1`)**: Create review with `rating: 99` or `helpfulCount: 500` -> MUST FAIL.
+14. **Review Content Tampering (`app_reviews/rev_1`)**: Update `comment` or `rating` on an existing review as non-admin -> MUST FAIL (`affectedKeys().hasOnly(['helpfulCount'])`).
+15. **Review Summary Inflation (`review_stats/summary`)**: Increment `star5` by `1` while adding `50` to `ratingSum` -> MUST FAIL.
