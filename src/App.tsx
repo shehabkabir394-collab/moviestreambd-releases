@@ -654,6 +654,24 @@ export default function App() {
           onRefresh={() => void refreshReviews()}
         />
 
+        {/* Play-Store-Style Phone Previews using user's real screenshots */}
+        <ScreenshotShowcase
+          slides={PREVIEW_SLIDES}
+          onSelectSlide={(index) => setLightboxIndex(index)}
+        />
+
+        {/* App Details, SHA-256 & Live Release History */}
+        <ReleaseDetails
+          releases={releases}
+          selectedTag={selectedTag}
+          onSelectTag={setSelectedTag}
+          isLiveSynced={isLiveSynced}
+          isSyncing={isSyncingReleases}
+          onSyncReleases={() => void syncReleases(true)}
+          releaseStatsMap={releaseStatsMap}
+          onDownloadRelease={(tag) => handleTrackDownload(tag, 'release_details')}
+        />
+
         {/* Live Firebase App Analytics Dashboard */}
         <AppAnalyticsCard
           overview={overview}
@@ -669,12 +687,6 @@ export default function App() {
               .catch(() => {})
               .finally(() => refreshAnalyticsSnapshots());
           }}
-        />
-
-        {/* Play-Store-Style Phone Previews using user's real screenshots */}
-        <ScreenshotShowcase
-          slides={PREVIEW_SLIDES}
-          onSelectSlide={(index) => setLightboxIndex(index)}
         />
 
         {/* Why MovieStream BD — Asymmetric Bento Grid */}
@@ -709,18 +721,6 @@ export default function App() {
             ))}
           </div>
         </section>
-
-        {/* App Details, SHA-256 & Live Release History */}
-        <ReleaseDetails
-          releases={releases}
-          selectedTag={selectedTag}
-          onSelectTag={setSelectedTag}
-          isLiveSynced={isLiveSynced}
-          isSyncing={isSyncingReleases}
-          onSyncReleases={() => void syncReleases(true)}
-          releaseStatsMap={releaseStatsMap}
-          onDownloadRelease={(tag) => handleTrackDownload(tag, 'release_details')}
-        />
 
         {/* Bilingual Install Guide */}
         <section

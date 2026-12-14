@@ -27,12 +27,6 @@ export function Navbar({ latestDownloadUrl, onDownloadClick }: NavbarProps) {
             Reviews
           </a>
           <a
-            href="#analytics"
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0 py-1"
-          >
-            Analytics
-          </a>
-          <a
             href="#previews"
             className="hover:text-white transition-colors whitespace-nowrap shrink-0 py-1"
           >
@@ -43,6 +37,12 @@ export function Navbar({ latestDownloadUrl, onDownloadClick }: NavbarProps) {
             className="hover:text-white transition-colors whitespace-nowrap shrink-0 py-1"
           >
             Releases
+          </a>
+          <a
+            href="#analytics"
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0 py-1"
+          >
+            Analytics
           </a>
           <a
             href="#install"
