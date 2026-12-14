@@ -243,7 +243,7 @@ export default function App() {
         setIsLoadingReviews(false);
         if (err.message.includes('Missing or insufficient permissions')) {
           setReviewsSyncError(
-            'Publish the updated firestore.rules in Firebase Console (nomadic-house-gc43l) to enable live reviews.'
+            'Publish the updated firestore.rules in Firebase Console (isometric-discovery-kkpm1) to enable live reviews.'
           );
         } else {
           setReviewsSyncError(

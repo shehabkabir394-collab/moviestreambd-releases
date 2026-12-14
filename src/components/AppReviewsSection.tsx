@@ -69,7 +69,11 @@ export function AppReviewsSection({
   const [reviewerName, setReviewerName] = useState('');
   const [rating, setRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
-  const [appVersion, setAppVersion] = useState<string>(defaultVersion);
+  const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
+  const appVersion =
+    selectedVersion && releases.some((rel) => rel.tag === selectedVersion)
+      ? selectedVersion
+      : defaultVersion;
   const [comment, setComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -185,6 +189,8 @@ export function AppReviewsSection({
     setVotingIds((prev) => ({ ...prev, [reviewId]: true }));
     try {
       await onMarkHelpful(reviewId);
+    } catch {
+      // Keep UI state intact if vote fails due to transient network error
     } finally {
       setVotingIds((prev) => ({ ...prev, [reviewId]: false }));
     }
@@ -387,7 +393,7 @@ export function AppReviewsSection({
                 <select
                   id="review-version"
                   value={appVersion}
-                  onChange={(e) => setAppVersion(e.target.value)}
+                  onChange={(e) => setSelectedVersion(e.target.value)}
                   className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2.5 font-mono text-sm text-white focus:border-[#E50914] focus:outline-none focus:ring-1 focus:ring-[#E50914]"
                 >
                   {releases.map((rel) => (
