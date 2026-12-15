@@ -16,6 +16,11 @@ import {
   type AppRelease,
 } from '../data/releases';
 import { TV_HOME_PREVIEW_IMAGE } from '../data/tvPreviews';
+import {
+  copyTextToClipboard,
+  getApkFilename,
+  resolveAbsoluteUrl,
+} from '../lib/download';
 
 interface PlatformDownloadSectionProps {
   mobileRelease: AppRelease;
@@ -39,14 +44,19 @@ export function PlatformDownloadSection({
   const mobileSize = formatMegabytes(mobileApk.sizeBytes);
   const tvSize = formatMegabytes(tvApk.sizeBytes);
 
+  const mobileFilename = getApkFilename(
+    mobileApk.latestUrl,
+    mobileRelease.tag,
+    'mobile'
+  );
+  const tvFilename = getApkFilename(tvApk.latestUrl, tvRelease.tag, 'tv');
+
   const handleCopyTvLink = async () => {
-    try {
-      const absUrl = new URL(tvApk.latestUrl, window.location.href).href;
-      await navigator.clipboard.writeText(absUrl);
+    const absUrl = resolveAbsoluteUrl(tvApk.latestUrl);
+    const ok = await copyTextToClipboard(absUrl);
+    if (ok) {
       setCopiedTvLink(true);
       window.setTimeout(() => setCopiedTvLink(false), 2200);
-    } catch {
-      // Ignore clipboard errors
     }
   };
 
@@ -134,8 +144,7 @@ export function PlatformDownloadSection({
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <a
               href={mobileApk.latestUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              download={mobileFilename}
               onClick={() => onDownload(mobileApk.trackTag, 'mobile')}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#E50914] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[44px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
@@ -220,8 +229,7 @@ export function PlatformDownloadSection({
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <a
               href={tvApk.latestUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              download={tvFilename}
               onClick={() => onDownload(tvApk.trackTag, 'tv')}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#E50914] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[44px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >

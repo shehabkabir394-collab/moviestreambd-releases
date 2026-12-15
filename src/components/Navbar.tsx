@@ -1,17 +1,22 @@
 import { Download } from 'lucide-react';
 import type { AppEdition } from '../data/releases';
+import { getApkFilename } from '../lib/download';
 
 interface NavbarProps {
   latestDownloadUrl: string;
+  latestTag?: string;
   edition?: AppEdition;
   onDownloadClick?: () => void;
 }
 
 export function Navbar({
   latestDownloadUrl,
+  latestTag = 'latest',
   edition = 'mobile',
   onDownloadClick,
 }: NavbarProps) {
+  const filename = getApkFilename(latestDownloadUrl, latestTag, edition);
+
   return (
     <header className="sticky top-0 z-40 h-14 border-b border-white/10 bg-[#09090B]/85 backdrop-blur-md">
       <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
@@ -60,8 +65,7 @@ export function Navbar({
 
         <a
           href={latestDownloadUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+          download={filename}
           onClick={onDownloadClick}
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E50914] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#F41B26] whitespace-nowrap shrink-0 min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >

@@ -48,6 +48,11 @@ import {
   type AppRelease,
 } from './data/releases';
 import { TV_HOME_PREVIEW_IMAGE, TV_PREVIEW_SLIDES } from './data/tvPreviews';
+import {
+  copyTextToClipboard,
+  getApkFilename,
+  resolveAbsoluteUrl,
+} from './lib/download';
 
 interface GitHubAssetResponse {
   name?: string;
@@ -709,15 +714,18 @@ export default function App() {
     edition === 'tv' ? latestTvRelease : latestMobileRelease;
   const activeLatestApk = edition === 'tv' ? latestTvApk : latestMobileApk;
   const activeLatestSize = formatMegabytes(activeLatestApk.sizeBytes);
+  const activeLatestFilename = getApkFilename(
+    activeLatestApk.latestUrl,
+    activeLatestRelease.tag,
+    edition
+  );
 
   const handleCopyHeroTvLink = async () => {
-    try {
-      const absUrl = new URL(latestTvApk.latestUrl, window.location.href).href;
-      await navigator.clipboard.writeText(absUrl);
+    const absUrl = resolveAbsoluteUrl(latestTvApk.latestUrl);
+    const ok = await copyTextToClipboard(absUrl);
+    if (ok) {
       setCopiedHeroTvLink(true);
       window.setTimeout(() => setCopiedHeroTvLink(false), 2200);
-    } catch {
-      // Ignore clipboard errors
     }
   };
 
@@ -729,6 +737,7 @@ export default function App() {
     <div id="top" className="min-h-screen bg-[#09090B] text-zinc-100">
       <Navbar
         latestDownloadUrl={activeLatestApk.latestUrl}
+        latestTag={activeLatestRelease.tag}
         edition={edition}
         onDownloadClick={() =>
           handleTrackDownload(activeLatestApk.trackTag, 'navbar')
@@ -801,8 +810,7 @@ export default function App() {
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     <a
                       href={activeLatestApk.latestUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      download={activeLatestFilename}
                       onClick={() =>
                         handleTrackDownload(activeLatestApk.trackTag, 'hero')
                       }
@@ -871,8 +879,7 @@ export default function App() {
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     <a
                       href={activeLatestApk.latestUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      download={activeLatestFilename}
                       onClick={() =>
                         handleTrackDownload(activeLatestApk.trackTag, 'hero')
                       }

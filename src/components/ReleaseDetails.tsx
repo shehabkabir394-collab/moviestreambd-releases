@@ -16,6 +16,11 @@ import {
   type AppEdition,
   type AppRelease,
 } from '../data/releases';
+import {
+  copyTextToClipboard,
+  getApkFilename,
+  resolveAbsoluteUrl,
+} from '../lib/download';
 
 interface ReleaseDetailsProps {
   mobileReleases: AppRelease[];
@@ -56,6 +61,17 @@ export function ReleaseDetails({
     currentList.find((rel) => rel.tag === currentSelectedTag) ?? currentList[0];
   const activeApk = getReleaseApkInfo(activeRelease, edition);
 
+  const versionedFilename = getApkFilename(
+    activeApk.versionedUrl,
+    activeRelease.tag,
+    edition
+  );
+  const latestFilename = getApkFilename(
+    activeApk.latestUrl,
+    activeRelease.tag,
+    edition
+  );
+
   const handleSelectTag = (tag: string) => {
     if (edition === 'tv') {
       onSelectTvTag(tag);
@@ -65,14 +81,12 @@ export function ReleaseDetails({
   };
 
   const handleCopyTvUrl = async (value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
+    const ok = await copyTextToClipboard(value);
+    if (ok) {
       setCopiedTvUrl(true);
       window.setTimeout(() => {
         setCopiedTvUrl(false);
       }, 2200);
-    } catch {
-      // Ignore clipboard permission errors
     }
   };
 
@@ -176,8 +190,7 @@ export function ReleaseDetails({
         <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/10 pt-5">
           <a
             href={activeApk.versionedUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+            download={versionedFilename}
             onClick={() => onDownloadRelease(activeApk.trackTag)}
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E50914] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[42px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
@@ -193,10 +206,7 @@ export function ReleaseDetails({
             <button
               type="button"
               onClick={() => {
-                const absUrl = new URL(
-                  activeApk.latestUrl,
-                  window.location.href
-                ).href;
+                const absUrl = resolveAbsoluteUrl(activeApk.latestUrl);
                 void handleCopyTvUrl(absUrl);
               }}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-4 py-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/30 hover:text-white min-h-[42px] whitespace-nowrap"
@@ -216,8 +226,7 @@ export function ReleaseDetails({
           ) : (
             <a
               href={activeApk.latestUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              download={latestFilename}
               onClick={() => onDownloadRelease(activeApk.trackTag)}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-4 py-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/30 hover:text-white min-h-[42px] whitespace-nowrap"
             >
