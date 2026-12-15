@@ -63,7 +63,7 @@ export function PlatformDownloadSection({
         </div>
         <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
           <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>SHA-256 verified · Independent Phone &amp; TV tracks</span>
+          <span>Official verified builds · Independent Phone &amp; TV tracks</span>
         </p>
       </div>
 

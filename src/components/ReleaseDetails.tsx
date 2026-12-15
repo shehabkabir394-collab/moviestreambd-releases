@@ -48,7 +48,7 @@ export function ReleaseDetails({
   releaseStatsMap,
   onDownloadRelease,
 }: ReleaseDetailsProps) {
-  const [copiedKey, setCopiedKey] = useState<'sha' | 'tv-url' | null>(null);
+  const [copiedTvUrl, setCopiedTvUrl] = useState(false);
 
   const currentList = edition === 'tv' ? tvReleases : mobileReleases;
   const currentSelectedTag = edition === 'tv' ? selectedTvTag : selectedMobileTag;
@@ -64,12 +64,12 @@ export function ReleaseDetails({
     }
   };
 
-  const handleCopy = async (value: string, key: 'sha' | 'tv-url') => {
+  const handleCopyTvUrl = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      setCopiedKey(key);
+      setCopiedTvUrl(true);
       window.setTimeout(() => {
-        setCopiedKey((prev) => (prev === key ? null : prev));
+        setCopiedTvUrl(false);
       }, 2200);
     } catch {
       // Ignore clipboard permission errors
@@ -171,34 +171,6 @@ export function ReleaseDetails({
             </dd>
           </div>
 
-          {activeApk.sha256 ? (
-            <div className="flex items-center justify-between gap-4 pt-3">
-              <dt className="text-zinc-400 shrink-0">SHA-256 Checksum</dt>
-              <dd className="flex items-center gap-2 min-w-0">
-                <code className="truncate max-w-[175px] sm:max-w-[260px] rounded bg-[#09090B] px-2 py-1 font-mono text-xs text-zinc-300 border border-white/10">
-                  {activeApk.sha256}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => void handleCopy(activeApk.sha256, 'sha')}
-                  aria-label="Copy SHA-256 checksum"
-                  className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-xs text-zinc-300 hover:border-white/25 hover:text-white shrink-0"
-                >
-                  {copiedKey === 'sha' ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
-              </dd>
-            </div>
-          ) : null}
         </dl>
 
         <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/10 pt-5">
@@ -225,11 +197,11 @@ export function ReleaseDetails({
                   activeApk.latestUrl,
                   window.location.href
                 ).href;
-                void handleCopy(absUrl, 'tv-url');
+                void handleCopyTvUrl(absUrl);
               }}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-4 py-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/30 hover:text-white min-h-[42px] whitespace-nowrap"
             >
-              {copiedKey === 'tv-url' ? (
+              {copiedTvUrl ? (
                 <>
                   <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
                   <span>TV Link Copied</span>
