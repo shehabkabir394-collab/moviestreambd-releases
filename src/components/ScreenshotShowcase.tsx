@@ -54,7 +54,7 @@ export function ScreenshotShowcase({
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
             {edition === 'tv'
-              ? '10-foot Leanback screens · Tap any TV screen to inspect full-size'
+              ? 'Real MovieStream BD screenshots · Tap any TV screen to inspect full-size'
               : 'Real Phone app screenshots · Tap any screen to inspect full-size'}
           </p>
         </div>

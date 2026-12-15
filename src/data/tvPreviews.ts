@@ -1,33 +1,33 @@
-import tvHomeImg from '../assets/images/moviestreambd_tv_preview_1797323141496.jpg';
-import tvLiveSportsImg from '../assets/images/tv_live_sports_1797323789732.jpg';
-import tvPlayerCinemaImg from '../assets/images/tv_player_cinema_1797323790035.jpg';
+import tvRealHomeImg from '../assets/images/tv_real_home_1797341340277.jpg';
+import tvRealCatalogImg from '../assets/images/tv_real_catalog_1797341340315.jpg';
+import tvRealLibraryImg from '../assets/images/tv_real_library_1797341338147.jpg';
 import type { PreviewSlide } from './releases';
 
-export const TV_HOME_PREVIEW_IMAGE = tvHomeImg;
+export const TV_HOME_PREVIEW_IMAGE = tvRealHomeImg;
 
 export const TV_PREVIEW_SLIDES: PreviewSlide[] = [
   {
-    id: 'tv-home-hub',
-    kicker: 'Android TV · Home Hub',
-    title: 'Big-Screen Cinema Launcher',
-    subtitle: '10-foot Leanback layout with D-pad remote focus',
-    image: tvHomeImg,
+    id: 'tv-home-spotlight',
+    kicker: 'Android TV · Home & Live Sports',
+    title: 'Spotlight, Platforms & Live Matches',
+    subtitle: 'Chorki, Bongo, Hoichoi & live football on big screen',
+    image: tvRealHomeImg,
     tone: 'red',
   },
   {
-    id: 'tv-live-sports',
-    kicker: 'Android TV · Sports & Hubs',
-    title: 'Live Football, Bangla Natok & Chorki',
-    subtitle: 'Instant navigation across sports, Hoichoi & Originals',
-    image: tvLiveSportsImg,
+    id: 'tv-updates-trending',
+    kicker: 'Android TV · Fresh Drops & Hubs',
+    title: 'Last 24h Updates & Trending Top 10',
+    subtitle: '1080p uploads, C-Drama, J-Drama & Source Archive',
+    image: tvRealCatalogImg,
     tone: 'gold',
   },
   {
-    id: 'tv-4k-player',
-    kicker: 'Android TV · 4K Player',
-    title: 'Remote-Controlled 1080p / 4K Playback',
-    subtitle: 'Quality switching, subtitles & audio tracks via remote',
-    image: tvPlayerCinemaImg,
+    id: 'tv-library-settings',
+    kicker: 'Android TV · Library & Quality',
+    title: 'My Library & 1080p/4K Preferences',
+    subtitle: 'Watchlist, Offline, Family Safe Mode & stream defaults',
+    image: tvRealLibraryImg,
     tone: 'blue',
   },
 ];

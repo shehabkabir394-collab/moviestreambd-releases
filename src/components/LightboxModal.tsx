@@ -74,8 +74,8 @@ export function LightboxModal({
         </button>
 
         {isTv ? (
-          <div className="w-[min(860px,78vw)] rounded-2xl border border-white/20 bg-[#121216] p-2.5 shadow-2xl">
-            <div className="relative aspect-video max-h-[72vh] w-full overflow-hidden rounded-xl bg-[#09090B]">
+          <div className="w-[min(860px,78vw,calc(72vh*16/9))] rounded-2xl border border-white/20 bg-[#121216] p-2.5 shadow-2xl">
+            <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-[#09090B]">
               <img
                 src={slide.image}
                 alt={`${slide.title} — ${slide.subtitle}`}

@@ -33,6 +33,7 @@ export interface PreviewSlide {
   subtitle: string;
   image: string;
   tone: 'red' | 'gold' | 'blue' | 'green' | 'neutral';
+  objectPosition?: string;
 }
 
 export const GITHUB_REPO = 'shehabkabir394-collab/moviestreambd-releases';
