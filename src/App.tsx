@@ -583,7 +583,27 @@ export default function App() {
           if (err instanceof DOMException && err.name === 'AbortError') throw err;
         }
 
-        // 2. Fallback to GitHub REST API directly (for static hosting like GitHub Pages)
+        // 2. Static hosting path (e.g. GitHub Pages): load dedicated CI-baked ./tv-releases.json first if present
+        let staticTvReleases: AppRelease[] | undefined;
+        try {
+          const tvSnapRes = await fetch('./tv-releases.json', {
+            signal,
+            cache: 'no-store',
+          });
+          if (tvSnapRes.ok) {
+            const ct = tvSnapRes.headers.get('content-type') || '';
+            if (ct.includes('application/json')) {
+              const tvData = (await tvSnapRes.json()) as AppRelease[] | null;
+              if (Array.isArray(tvData) && tvData.length > 0 && tvData[0]?.tag) {
+                staticTvReleases = tvData;
+              }
+            }
+          }
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') throw err;
+        }
+
+        // 3. Fallback to GitHub REST API directly for Phone releases
         try {
           const ghRes = await fetch(GITHUB_RELEASES_API, {
             signal,
@@ -595,7 +615,12 @@ export default function App() {
             if (Array.isArray(data) && data.length > 0) {
               const { mobile, tv } = parseGitHubPayload(data);
               if (mobile.length > 0) {
-                applySyncedTracks(mobile, tv);
+                applySyncedTracks(
+                  mobile,
+                  staticTvReleases && staticTvReleases.length > 0
+                    ? staticTvReleases
+                    : tv
+                );
                 return;
               }
             }
@@ -604,7 +629,7 @@ export default function App() {
           if (err instanceof DOMException && err.name === 'AbortError') throw err;
         }
 
-        // 3. Fallback to CI-baked static snapshot (./releases.json) if available
+        // 4. Fallback to CI-baked static snapshot (./releases.json) if GitHub REST API failed/rate-limited
         try {
           const snapRes = await fetch('./releases.json', {
             signal,
@@ -617,13 +642,23 @@ export default function App() {
               if (Array.isArray(data) && data.length > 0) {
                 const { mobile, tv } = parseGitHubPayload(data);
                 if (mobile.length > 0) {
-                  applySyncedTracks(mobile, tv);
+                  applySyncedTracks(
+                    mobile,
+                    staticTvReleases && staticTvReleases.length > 0
+                      ? staticTvReleases
+                      : tv
+                  );
+                  return;
                 }
               }
             }
           }
         } catch (err) {
           if (err instanceof DOMException && err.name === 'AbortError') throw err;
+        }
+
+        if (staticTvReleases && staticTvReleases.length > 0) {
+          applySyncedTracks([], staticTvReleases);
         }
       } catch {
         // Keep cached/seeded real release data silently

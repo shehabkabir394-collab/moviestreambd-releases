@@ -5,6 +5,10 @@ on:
     branches: ["main"]
   release:
     types: [published, edited, deleted]
+  repository_dispatch:
+    types: [tv-release]
+  schedule:
+    - cron: "0 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -40,13 +44,118 @@ jobs:
           node-version: "22"
       - name: Install dependencies
         run: npm install
-      - name: Fetch latest releases snapshot
+      - name: Fetch latest Phone releases snapshot
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           curl -sfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/releases?per_page=8" \
+            "https://api.github.com/repos/${{ github.repository }}/releases?per_page=10" \
             -o public/releases.json || true
+      - name: Fetch latest Android TV releases & APKs (if configured)
+        env:
+          TV_REPO_RAW: ${{ secrets.TV_GITHUB_REPO || vars.TV_GITHUB_REPO }}
+          TV_TOKEN: ${{ secrets.TV_GITHUB_TOKEN || secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          async function run() {
+            let tvRepo = (process.env.TV_REPO_RAW || '').trim().replace(/^['"]|['"]$/g, '');
+            tvRepo = tvRepo.replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '');
+            const parts = tvRepo.split('/').filter(Boolean);
+            tvRepo = parts.length >= 2 ? `${parts[0]}/${parts[1]}` : tvRepo;
+
+            const token = (process.env.TV_TOKEN || '').trim();
+            if (!tvRepo || !token) {
+              console.log('TV_GITHUB_REPO or TV_GITHUB_TOKEN not set in GitHub Actions; skipping TV snapshot.');
+              return;
+            }
+
+            const headers = {
+              Authorization: `Bearer ${token}`,
+              Accept: 'application/vnd.github+json',
+              'User-Agent': 'MovieStreamBD-Pages-Builder',
+            };
+
+            const res = await fetch(`https://api.github.com/repos/${tvRepo}/releases?per_page=6`, { headers });
+            if (!res.ok) {
+              console.log(`TV releases fetch skipped (HTTP ${res.status}).`);
+              return;
+            }
+
+            const data = await res.json();
+            if (!Array.isArray(data) || data.length === 0) return;
+
+            const valid = data
+              .filter((r) => !r.draft && r.tag_name)
+              .sort((a, b) => (Date.parse(b.published_at || '') || 0) - (Date.parse(a.published_at || '') || 0))
+              .slice(0, 6);
+
+            const tvDir = path.resolve(process.cwd(), 'public', 'tv-apk');
+            fs.mkdirSync(tvDir, { recursive: true });
+
+            const tvReleases = [];
+            for (let i = 0; i < valid.length; i += 1) {
+              const rel = valid[i];
+              const tag = rel.tag_name;
+              const assets = Array.isArray(rel.assets) ? rel.assets : [];
+              const apks = assets.filter((a) => a.name && a.name.toLowerCase().endsWith('.apk'));
+              const latestAsset = apks.find((a) => a.name.toLowerCase().includes('latest.apk')) || apks[0];
+              const versionedAsset = apks.find((a) => !a.name.toLowerCase().includes('latest.apk')) || latestAsset;
+              if (!versionedAsset || !versionedAsset.id) continue;
+
+              const safeTag = tag.replace(/[^a-zA-Z0-9._-]/g, '_');
+              const versionedFilename = `MovieStreamBD-TV-${safeTag}.apk`;
+              const latestFilename = 'MovieStreamBD-TV-latest.apk';
+
+              const dlRes = await fetch(`https://api.github.com/repos/${tvRepo}/releases/assets/${versionedAsset.id}`, {
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  Accept: 'application/octet-stream',
+                  'User-Agent': 'MovieStreamBD-Pages-Builder',
+                },
+                redirect: 'follow',
+              });
+              if (!dlRes.ok) {
+                console.log(`Failed to download TV asset for ${tag}: HTTP ${dlRes.status}`);
+                continue;
+              }
+              const buf = Buffer.from(await dlRes.arrayBuffer());
+              fs.writeFileSync(path.join(tvDir, versionedFilename), buf);
+              if (i === 0) {
+                fs.writeFileSync(path.join(tvDir, latestFilename), buf);
+              }
+
+              const sha256 = String(versionedAsset.digest || latestAsset?.digest || '').replace(/^sha256:/i, '');
+              tvReleases.push({
+                tag,
+                name: rel.name || `MovieStream BD TV ${tag}`,
+                publishedAt: rel.published_at || '',
+                notes: (rel.body || 'Dedicated Android TV APK build.').trim(),
+                htmlUrl: rel.html_url || `https://github.com/${tvRepo}/releases/tag/${tag}`,
+                latestApkUrl: `./tv-apk/${latestFilename}`,
+                versionedApkUrl: `./tv-apk/${versionedFilename}`,
+                sizeBytes: versionedAsset.size || buf.length,
+                totalDownloads: apks.reduce((sum, a) => sum + (a.download_count || 0), 0),
+                sha256,
+                hasDedicatedTvApk: true,
+              });
+            }
+
+            if (tvReleases.length > 0) {
+              fs.writeFileSync(
+                path.resolve(process.cwd(), 'public', 'tv-releases.json'),
+                JSON.stringify(tvReleases, null, 2)
+              );
+              console.log(`Bundled ${tvReleases.length} Android TV releases for GitHub Pages.`);
+            }
+          }
+
+          run().catch((err) => {
+            console.error('TV build snapshot error:', err?.message || err);
+          });
+          EOF
       - name: Build
         run: npm run build
       - name: Upload artifact
