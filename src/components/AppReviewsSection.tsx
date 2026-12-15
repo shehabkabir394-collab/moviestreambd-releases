@@ -7,7 +7,11 @@ import {
   Star,
   ThumbsUp,
 } from 'lucide-react';
-import type { AppRelease } from '../data/releases';
+import {
+  getTvTrackTag,
+  type AppEdition,
+  type AppRelease,
+} from '../data/releases';
 import {
   REVIEW_COMMENT_MAX_LENGTH,
   REVIEW_COMMENT_MIN_LENGTH,
@@ -22,7 +26,9 @@ import {
 interface AppReviewsSectionProps {
   reviews: AppReviewRecord[];
   summary: ReviewSummaryData;
-  releases: AppRelease[];
+  mobileReleases: AppRelease[];
+  tvReleases: AppRelease[];
+  edition: AppEdition;
   helpfulVotedIds: string[];
   isLoading: boolean;
   syncError?: string | null;
@@ -56,7 +62,9 @@ function formatReviewTime(ms: number): string {
 export function AppReviewsSection({
   reviews,
   summary,
-  releases,
+  mobileReleases,
+  tvReleases,
+  edition,
   helpfulVotedIds,
   isLoading,
   syncError,
@@ -64,21 +72,33 @@ export function AppReviewsSection({
   onMarkHelpful,
   onRefresh,
 }: AppReviewsSectionProps) {
-  const defaultVersion = releases[0]?.tag || 'v1.0.27';
+  const defaultMobileTag = mobileReleases[0]?.tag || 'v1.0.30';
+  const defaultTvTag = getTvTrackTag(tvReleases[0]?.tag || 'v1.0.30');
+  const defaultVersion = edition === 'tv' ? defaultTvTag : defaultMobileTag;
 
   const [reviewerName, setReviewerName] = useState('');
   const [rating, setRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
+
+  const validVersions = useMemo(() => {
+    const set = new Set<string>();
+    for (const rel of mobileReleases) set.add(rel.tag);
+    for (const rel of tvReleases) set.add(getTvTrackTag(rel.tag));
+    return set;
+  }, [mobileReleases, tvReleases]);
+
   const appVersion =
-    selectedVersion && releases.some((rel) => rel.tag === selectedVersion)
+    selectedVersion && validVersions.has(selectedVersion)
       ? selectedVersion
       : defaultVersion;
+
   const [comment, setComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
 
+  const [appFilter, setAppFilter] = useState<'all' | 'mobile' | 'tv'>('all');
   const [starFilter, setStarFilter] = useState<number | 'all'>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'helpful'>('newest');
   const [votingIds, setVotingIds] = useState<Record<string, boolean>>({});
@@ -125,12 +145,21 @@ export function AppReviewsSection({
   ];
 
   const filteredReviews = useMemo(() => {
-    const base =
-      starFilter === 'all'
+    const byApp =
+      appFilter === 'all'
         ? reviews
-        : reviews.filter((r) => Math.round(r.rating) === starFilter);
+        : reviews.filter((r) =>
+            appFilter === 'tv'
+              ? r.appVersion.endsWith('-tv')
+              : !r.appVersion.endsWith('-tv')
+          );
 
-    return [...base].sort((a, b) => {
+    const byStar =
+      starFilter === 'all'
+        ? byApp
+        : byApp.filter((r) => Math.round(r.rating) === starFilter);
+
+    return [...byStar].sort((a, b) => {
       if (sortBy === 'helpful') {
         if (b.helpfulCount !== a.helpfulCount) {
           return b.helpfulCount - a.helpfulCount;
@@ -138,7 +167,7 @@ export function AppReviewsSection({
       }
       return b.createdAtMs - a.createdAtMs;
     });
-  }, [reviews, starFilter, sortBy]);
+  }, [reviews, appFilter, starFilter, sortBy]);
 
   const activeStarValue = hoverRating ?? rating;
 
@@ -209,8 +238,7 @@ export function AppReviewsSection({
             Ratings &amp; Reviews
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Community feedback for MovieStream BD — anyone can rate and share
-            their experience
+            Community feedback for Phone App &amp; Android TV App
           </p>
         </div>
 
@@ -388,7 +416,7 @@ export function AppReviewsSection({
                   htmlFor="review-version"
                   className="block text-xs font-medium text-zinc-300 mb-1.5"
                 >
-                  APK Version
+                  App &amp; Version
                 </label>
                 <select
                   id="review-version"
@@ -396,11 +424,23 @@ export function AppReviewsSection({
                   onChange={(e) => setSelectedVersion(e.target.value)}
                   className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2.5 font-mono text-sm text-white focus:border-[#E50914] focus:outline-none focus:ring-1 focus:ring-[#E50914]"
                 >
-                  {releases.map((rel) => (
-                    <option key={rel.tag} value={rel.tag}>
-                      {rel.tag}
-                    </option>
-                  ))}
+                  <optgroup label="Phone App">
+                    {mobileReleases.map((rel) => (
+                      <option key={`m-${rel.tag}`} value={rel.tag}>
+                        {rel.tag} (Phone)
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Android TV App">
+                    {tvReleases.map((rel) => {
+                      const tvTag = getTvTrackTag(rel.tag);
+                      return (
+                        <option key={`tv-${tvTag}`} value={tvTag}>
+                          {rel.tag} (Android TV)
+                        </option>
+                      );
+                    })}
+                  </optgroup>
                 </select>
               </div>
             </div>
@@ -425,7 +465,7 @@ export function AppReviewsSection({
                 maxLength={REVIEW_COMMENT_MAX_LENGTH}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                placeholder="Share how streaming quality, Bangla natok, live sports, or APK speed works on your phone..."
+                placeholder="Share how streaming quality, Bangla natok, live sports, or APK speed works on your phone or Android TV..."
                 className="w-full resize-y rounded-lg border border-white/10 bg-[#09090B] px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#E50914] focus:outline-none focus:ring-1 focus:ring-[#E50914]"
               />
             </div>
@@ -463,28 +503,57 @@ export function AppReviewsSection({
         {/* Right Column: Filter Controls + Live Community Reviews List */}
         <div className="lg:col-span-7 lg:border-l lg:border-white/10 lg:pl-8">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
-            <div
-              className="flex flex-wrap items-center gap-1 rounded-lg bg-[#09090B] p-1 border border-white/10"
-              role="group"
-              aria-label="Filter reviews by rating"
-            >
-              {(['all', 5, 4, 3, 2, 1] as const).map((option) => {
-                const isSelected = starFilter === option;
-                return (
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="flex items-center gap-1 rounded-lg bg-[#09090B] p-1 border border-white/10"
+                role="group"
+                aria-label="Filter reviews by app edition"
+              >
+                {(
+                  [
+                    ['all', 'All Apps'],
+                    ['mobile', 'Phone'],
+                    ['tv', 'Android TV'],
+                  ] as const
+                ).map(([value, label]) => (
                   <button
-                    key={option}
+                    key={value}
                     type="button"
-                    onClick={() => setStarFilter(option)}
+                    onClick={() => setAppFilter(value)}
                     className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      isSelected
-                        ? 'bg-white/15 text-white'
+                      appFilter === value
+                        ? 'bg-[#E50914] text-white'
                         : 'text-zinc-400 hover:text-white'
                     }`}
                   >
-                    {option === 'all' ? 'All' : `${option}★`}
+                    {label}
                   </button>
-                );
-              })}
+                ))}
+              </div>
+
+              <div
+                className="flex flex-wrap items-center gap-1 rounded-lg bg-[#09090B] p-1 border border-white/10"
+                role="group"
+                aria-label="Filter reviews by rating"
+              >
+                {(['all', 5, 4, 3, 2, 1] as const).map((option) => {
+                  const isSelected = starFilter === option;
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => setStarFilter(option)}
+                      className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        isSelected
+                          ? 'bg-white/15 text-white'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {option === 'all' ? 'All' : `${option}★`}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div
@@ -526,12 +595,12 @@ export function AppReviewsSection({
               <p className="text-sm font-medium text-zinc-200">
                 {reviews.length === 0
                   ? 'No reviews yet — be the first to review MovieStream BD!'
-                  : `No ${starFilter}-star reviews yet.`}
+                  : 'No matching reviews for the selected filters.'}
               </p>
               <p className="text-xs text-zinc-400">
                 {reviews.length === 0
                   ? 'Use the form on the left to share your feedback.'
-                  : 'Try switching the rating filter above to view all reviews.'}
+                  : 'Try switching the app or star filter above to view all reviews.'}
               </p>
             </div>
           ) : (
@@ -539,6 +608,7 @@ export function AppReviewsSection({
               {filteredReviews.map((review) => {
                 const hasVoted = helpfulVotedIds.includes(review.reviewId);
                 const isVoting = Boolean(votingIds[review.reviewId]);
+                const isTvReview = review.appVersion.endsWith('-tv');
                 return (
                   <article key={review.reviewId} className="py-5 first:pt-4 last:pb-2">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -569,7 +639,7 @@ export function AppReviewsSection({
                           <span aria-hidden="true" className="text-zinc-600">
                             ·
                           </span>
-                          <span>{review.platform}</span>
+                          <span>{isTvReview ? 'Android TV' : 'Phone'}</span>
                           <span aria-hidden="true" className="text-zinc-600">
                             ·
                           </span>
@@ -591,9 +661,7 @@ export function AppReviewsSection({
                         }`}
                       >
                         <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>
-                          {hasVoted ? 'Helpful' : 'Helpful'} ({review.helpfulCount})
-                        </span>
+                        <span>Helpful ({review.helpfulCount})</span>
                       </button>
                     </div>
 

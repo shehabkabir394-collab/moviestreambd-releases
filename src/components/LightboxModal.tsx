@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import type { PreviewSlide } from '../data/releases';
+import type { AppEdition, PreviewSlide } from '../data/releases';
 
 interface LightboxModalProps {
   slides: PreviewSlide[];
   activeIndex: number | null;
+  edition?: AppEdition;
   onClose: () => void;
   onChangeIndex: (nextIndex: number) => void;
 }
@@ -12,6 +13,7 @@ interface LightboxModalProps {
 export function LightboxModal({
   slides,
   activeIndex,
+  edition = 'mobile',
   onClose,
   onChangeIndex,
 }: LightboxModalProps) {
@@ -39,6 +41,7 @@ export function LightboxModal({
   const slide = slides[activeIndex];
   const prevIndex = (activeIndex - 1 + slides.length) % slides.length;
   const nextIndex = (activeIndex + 1) % slides.length;
+  const isTv = edition === 'tv';
 
   return (
     <div
@@ -70,17 +73,33 @@ export function LightboxModal({
           <ChevronLeft className="h-5 w-5" />
         </button>
 
-        <div className="w-[min(315px,68vw)] rounded-[32px] border border-white/20 bg-[#121216] p-2.5 shadow-2xl">
-          <div className="mx-auto mb-2 h-1 w-12 rounded-full bg-white/15" />
-          <div className="relative aspect-[9/19.5] max-h-[72vh] w-full overflow-hidden rounded-[22px] bg-[#09090B]">
-            <img
-              src={slide.image}
-              alt={`${slide.title} — ${slide.subtitle}`}
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-contain object-top"
-            />
+        {isTv ? (
+          <div className="w-[min(860px,78vw)] rounded-2xl border border-white/20 bg-[#121216] p-2.5 shadow-2xl">
+            <div className="relative aspect-video max-h-[72vh] w-full overflow-hidden rounded-xl bg-[#09090B]">
+              <img
+                src={slide.image}
+                alt={`${slide.title} — ${slide.subtitle}`}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+            </div>
+            <div className="flex items-center justify-center pt-2 pb-0.5">
+              <span className="h-1 w-12 rounded-full bg-white/20" />
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="w-[min(315px,68vw)] rounded-[32px] border border-white/20 bg-[#121216] p-2.5 shadow-2xl">
+            <div className="mx-auto mb-2 h-1 w-12 rounded-full bg-white/15" />
+            <div className="relative aspect-[9/19.5] max-h-[72vh] w-full overflow-hidden rounded-[22px] bg-[#09090B]">
+              <img
+                src={slide.image}
+                alt={`${slide.title} — ${slide.subtitle}`}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-contain object-top"
+              />
+            </div>
+          </div>
+        )}
 
         <button
           type="button"

@@ -12,14 +12,15 @@ import type {
   DailyStatsData,
   DownloadEventRecord,
 } from '../lib/analytics';
-import type { AppRelease } from '../data/releases';
+import { getTvTrackTag, type AppRelease } from '../data/releases';
 
 interface AppAnalyticsCardProps {
   overview: AnalyticsOverviewData;
   dailyStats: DailyStatsData;
   activity: ActivityCountsData;
   releaseStatsMap: Record<string, number>;
-  releases: AppRelease[];
+  mobileReleases: AppRelease[];
+  tvReleases: AppRelease[];
   recentEvents: DownloadEventRecord[];
   isRefreshing: boolean;
   syncError?: string | null;
@@ -44,7 +45,8 @@ export function AppAnalyticsCard({
   dailyStats,
   activity,
   releaseStatsMap,
-  releases,
+  mobileReleases,
+  tvReleases,
   recentEvents,
   isRefreshing,
   syncError,
@@ -54,37 +56,32 @@ export function AppAnalyticsCard({
 
   const metrics = [
     {
-      label: 'Downloads',
+      label: 'Total Downloads',
       value: overview.totalDownloads,
-      accentClass: 'border-t-2 border-t-[#22D3EE]',
       valueClass: 'text-[#22D3EE]',
       hint: 'Total tracked APK downloads',
     },
     {
-      label: 'Active now',
+      label: 'Active Now',
       value: activity.activeNow,
-      accentClass: 'border-t-2 border-t-[#34D399]',
       valueClass: 'text-[#34D399]',
       hint: 'Visitors active in last 5 min',
     },
     {
       label: 'Active 24h',
       value: activity.active24h,
-      accentClass: 'border-t-2 border-t-zinc-100',
       valueClass: 'text-white',
       hint: 'Devices active in last 24 hours',
     },
     {
-      label: 'Downloads today',
+      label: 'Downloads Today',
       value: dailyStats.downloads,
-      accentClass: 'border-t-2 border-t-[#A3E635]',
       valueClass: 'text-[#A3E635]',
       hint: 'Downloads recorded today (UTC)',
     },
     {
-      label: 'Devices',
+      label: 'Unique Devices',
       value: overview.uniqueDevices,
-      accentClass: 'border-t-2 border-t-[#818CF8]',
       valueClass: 'text-[#818CF8]',
       hint: 'Unique devices tracked',
     },
@@ -94,45 +91,48 @@ export function AppAnalyticsCard({
     <section
       id="analytics"
       aria-label="Live App Analytics"
-      className="scroll-mt-20 rounded-2xl border border-white/10 bg-[#0D111A] p-6 sm:p-8 shadow-[0_18px_50px_rgba(0,0,0,0.45)]"
+      className="scroll-mt-20 rounded-2xl border border-white/10 bg-[#121216] overflow-hidden"
     >
-      {/* Header matching the App Analytics dashboard card */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-4">
+      {/* 5-Column Live Stats Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-white/10">
+        {metrics.map((item) => (
           <div
-            aria-hidden="true"
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 via-teal-400 to-blue-600 shadow-[0_8px_24px_rgba(34,211,238,0.22)]"
+            key={item.label}
+            title={item.hint}
+            className="px-4 py-5 text-center"
           >
-            <TrendingUp className="h-6 w-6 text-[#06121C]" strokeWidth={2.4} />
-          </div>
-
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
-                App Analytics
-              </h2>
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Live
-              </span>
+            <div
+              className={`font-display text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums ${item.valueClass}`}
+            >
+              {item.value.toLocaleString()}
             </div>
-            <p className="mt-1 text-sm text-zinc-400 max-w-xl leading-relaxed">
-              Live analytics for the native MovieStreamBD app — downloads,
-              activity, devices and release engagement.
-            </p>
+            <div className="mt-1 text-xs font-medium tracking-wide text-zinc-400">
+              {item.label}
+            </div>
           </div>
+        ))}
+      </div>
+
+      {/* Compact Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#0D0E13] px-5 py-3">
+        <div className="flex items-center gap-2 text-xs text-zinc-400">
+          <TrendingUp className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+          <span className="font-medium text-zinc-200">App Analytics</span>
+          <span aria-hidden="true" className="text-zinc-600">·</span>
+          <span>Live Phone &amp; Android TV stats</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onRefresh}
             disabled={isRefreshing}
             aria-label="Refresh analytics counts"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
+              aria-hidden="true"
             />
             <span>Refresh</span>
           </button>
@@ -140,77 +140,92 @@ export function AppAnalyticsCard({
           <button
             type="button"
             onClick={() => setShowDetails((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-xs font-semibold text-cyan-300 transition-colors hover:bg-cyan-400/20"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-300 transition-colors hover:bg-cyan-400/20 whitespace-nowrap shrink-0"
           >
-            <BarChart3 className="h-3.5 w-3.5" />
+            <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Version Logs</span>
             {showDetails ? (
-              <ChevronUp className="h-3.5 w-3.5" />
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
             ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
             )}
           </button>
         </div>
       </div>
 
-      {/* 5 Metric Tiles Grid */}
-      <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 gap-3.5">
-        {metrics.map((item) => (
-          <div
-            key={item.label}
-            title={item.hint}
-            className={`rounded-xl border border-white/10 bg-[#131824] px-4 py-5 text-center ${item.accentClass}`}
-          >
-            <div
-              className={`font-display text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums ${item.valueClass}`}
-            >
-              {item.value.toLocaleString()}
-            </div>
-            <div className="mt-1.5 text-xs sm:text-sm font-medium text-zinc-400">
-              {item.label}
-            </div>
-          </div>
-        ))}
-      </div>
-
       {syncError ? (
         <p
           role="status"
-          className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/10 px-3 py-2 text-xs text-amber-200"
+          className="border-t border-amber-400/20 bg-amber-400/10 px-5 py-2.5 text-xs text-amber-200"
         >
           {syncError}
         </p>
       ) : null}
 
-      {/* Public Version Breakdown & Recent Download Feed */}
+      {/* Separate Phone & TV Version Breakdown + Recent Download Feed */}
       {showDetails && (
-        <div className="mt-6 border-t border-white/10 pt-5 grid gap-5 lg:grid-cols-2">
-          <div className="rounded-xl border border-white/10 bg-[#111520] p-4">
-            <h3 className="font-display text-sm font-bold text-white mb-3">
-              Downloads by APK Version
-            </h3>
-            <div className="divide-y divide-white/10 text-xs">
-              {releases.map((rel) => {
-                const fbCount = releaseStatsMap[rel.tag] ?? 0;
-                return (
-                  <div
-                    key={rel.tag}
-                    className="flex items-center justify-between py-2.5"
-                  >
-                    <span className="font-mono font-semibold text-zinc-200">
-                      {rel.tag}
-                    </span>
-                    <div className="flex items-center gap-4 tabular-nums">
-                      <span className="text-cyan-300 font-semibold">
-                        {fbCount.toLocaleString()} Firebase
+        <div className="border-t border-white/10 bg-[#0B0C10] p-5 grid gap-5 lg:grid-cols-2">
+          <div className="rounded-xl border border-white/10 bg-[#111520] p-4 space-y-4">
+            <div>
+              <h3 className="font-display text-sm font-bold text-white mb-2">
+                Phone App Versions
+              </h3>
+              <div className="divide-y divide-white/10 text-xs">
+                {mobileReleases.map((rel) => {
+                  const fbCount = releaseStatsMap[rel.tag] ?? 0;
+                  return (
+                    <div
+                      key={`phone-${rel.tag}`}
+                      className="flex items-center justify-between py-2"
+                    >
+                      <span className="font-mono font-semibold text-zinc-200">
+                        {rel.tag}
                       </span>
-                      <span className="text-zinc-500">
-                        {rel.totalDownloads.toLocaleString()} GitHub
-                      </span>
+                      <div className="flex items-center gap-3 tabular-nums">
+                        <span className="text-cyan-300 font-semibold">
+                          {fbCount.toLocaleString()} Portal
+                        </span>
+                        <span className="text-zinc-500">
+                          {rel.totalDownloads.toLocaleString()} GitHub
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="border-t border-white/10 pt-3">
+              <h3 className="font-display text-sm font-bold text-white mb-2">
+                Android TV App Versions
+              </h3>
+              <div className="divide-y divide-white/10 text-xs">
+                {tvReleases.map((rel) => {
+                  const tvCount = releaseStatsMap[getTvTrackTag(rel.tag)] ?? 0;
+                  return (
+                    <div
+                      key={`tv-${rel.tag}`}
+                      className="flex items-center justify-between py-2"
+                    >
+                      <span className="font-mono font-semibold text-zinc-200">
+                        {rel.tag}
+                      </span>
+                      <div className="flex items-center gap-3 tabular-nums">
+                        <span className="text-rose-300 font-semibold">
+                          {tvCount.toLocaleString()} Portal
+                        </span>
+                        {rel.hasDedicatedTvApk ? (
+                          <span className="text-zinc-500">
+                            {rel.totalDownloads.toLocaleString()} GitHub
+                          </span>
+                        ) : (
+                          <span className="text-zinc-500">Sideload</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -224,26 +239,35 @@ export function AppAnalyticsCard({
                 to track live downloads.
               </p>
             ) : (
-              <div className="divide-y divide-white/10 text-xs max-h-56 overflow-y-auto pr-1">
-                {recentEvents.map((ev) => (
-                  <div
-                    key={ev.eventId}
-                    className="flex items-center justify-between gap-2 py-2"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-mono font-semibold text-cyan-300">
-                        {ev.releaseTag}
-                      </span>
-                      <span className="text-zinc-400">· {ev.platform}</span>
-                      <span className="text-zinc-500 truncate">
-                        ({ev.source})
+              <div className="divide-y divide-white/10 text-xs max-h-72 overflow-y-auto pr-1">
+                {recentEvents.map((ev) => {
+                  const isTvEvent = ev.releaseTag.endsWith('-tv');
+                  return (
+                    <div
+                      key={ev.eventId}
+                      className="flex items-center justify-between gap-2 py-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`font-mono font-semibold ${
+                            isTvEvent ? 'text-rose-300' : 'text-cyan-300'
+                          }`}
+                        >
+                          {ev.releaseTag}
+                        </span>
+                        <span className="text-zinc-400">
+                          · {isTvEvent ? 'Android TV' : 'Phone'}
+                        </span>
+                        <span className="text-zinc-500 truncate">
+                          ({ev.platform})
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-zinc-400 tabular-nums">
+                        {formatRelativeTime(ev.createdAtMs)}
                       </span>
                     </div>
-                    <span className="shrink-0 text-zinc-400 tabular-nums">
-                      {formatRelativeTime(ev.createdAtMs)}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
