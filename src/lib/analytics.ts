@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getCountFromServer,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -11,10 +12,12 @@ import {
   serverTimestamp,
   Timestamp,
   where,
+  type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
-  analyticsDb as db,
+  analyticsDb,
+  db as primaryDb,
   handleFirestoreError,
   OperationType,
 } from './firebase';
@@ -62,8 +65,95 @@ export interface DownloadEventRecord {
 
 const DEVICE_ID_STORAGE_KEY = 'msbd_device_id';
 const HEARTBEAT_STORAGE_KEY = 'msbd_last_heartbeat_at';
-const HEARTBEAT_INTERVAL_MS = 3 * 60 * 1000;
+const ANALYTICS_CACHE_STORAGE_KEY = 'msbd_analytics_snapshot_v1';
+const HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000;
+export const ANALYTICS_CACHE_TTL_MS = 2 * 60 * 1000;
 const RELEASE_TAG_REGEX = /^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9._-]+)?$/;
+
+export interface CachedAnalyticsSnapshot {
+  overview?: AnalyticsOverviewData;
+  dailyStats?: DailyStatsData;
+  activity?: ActivityCountsData;
+  releaseStatsMap?: Record<string, number>;
+  recentEvents?: DownloadEventRecord[];
+  savedAtMs: number;
+}
+
+export function isQuotaExceededError(error: unknown): boolean {
+  const msg =
+    error instanceof Error
+      ? `${error.name} ${error.message}`
+      : String(error ?? '');
+  return /resource-exhausted|quota exceeded|free daily/i.test(msg);
+}
+
+export function getCachedAnalyticsSnapshot(): CachedAnalyticsSnapshot | null {
+  try {
+    const raw = localStorage.getItem(ANALYTICS_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedAnalyticsSnapshot | null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+const LEGACY_QUOTA_COOLDOWN_KEY = 'msbd_legacy_quota_until';
+const LEGACY_QUOTA_COOLDOWN_MS = 10 * 60 * 1000;
+const LEGACY_BASELINE_OVERVIEW: AnalyticsOverviewData = {
+  totalDownloads: 423,
+  uniqueDevices: 473,
+};
+
+function isLegacyQuotaBlocked(): boolean {
+  try {
+    const until = Number(sessionStorage.getItem(LEGACY_QUOTA_COOLDOWN_KEY) || '0');
+    return Number.isFinite(until) && Date.now() < until;
+  } catch {
+    return false;
+  }
+}
+
+function markLegacyQuotaBlocked(): void {
+  try {
+    sessionStorage.setItem(
+      LEGACY_QUOTA_COOLDOWN_KEY,
+      String(Date.now() + LEGACY_QUOTA_COOLDOWN_MS)
+    );
+  } catch {
+    // Ignore storage failures
+  }
+}
+
+async function runWithAnalyticsFallback<T>(
+  operation: (targetDb: Firestore, isFallback: boolean) => Promise<T>
+): Promise<T> {
+  if (!isLegacyQuotaBlocked()) {
+    try {
+      return await operation(analyticsDb, false);
+    } catch {
+      markLegacyQuotaBlocked();
+    }
+  }
+  return operation(primaryDb, true);
+}
+
+export function saveCachedAnalyticsSnapshot(
+  patch: Partial<Omit<CachedAnalyticsSnapshot, 'savedAtMs'>>
+): void {
+  try {
+    const prev = getCachedAnalyticsSnapshot() ?? { savedAtMs: 0 };
+    const next: CachedAnalyticsSnapshot = {
+      ...prev,
+      ...patch,
+      savedAtMs: Date.now(),
+    };
+    localStorage.setItem(ANALYTICS_CACHE_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage failures
+  }
+}
 
 function sanitizeId(raw: string, maxLength = 64): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, maxLength);
@@ -124,7 +214,7 @@ function generateEventId(): string {
 let heartbeatInFlight: Promise<void> | null = null;
 
 export async function registerDeviceHeartbeat(force = false): Promise<void> {
-  if (!force && heartbeatInFlight) {
+  if (heartbeatInFlight) {
     return heartbeatInFlight;
   }
 
@@ -144,82 +234,84 @@ export async function registerDeviceHeartbeat(force = false): Promise<void> {
   const platform = detectPlatform();
   const todayKey = getTodayDateKey();
 
-  const deviceRef = doc(db, 'devices', deviceId);
-  const overviewRef = doc(db, 'analytics', 'overview');
-  const dailyRef = doc(db, 'daily_stats', todayKey);
-
   const runHeartbeat = async (): Promise<void> => {
     try {
-      await runTransaction(db, async (tx) => {
-        const [deviceSnap, overviewSnap, dailySnap] = await Promise.all([
-          tx.get(deviceRef),
-          tx.get(overviewRef),
-          tx.get(dailyRef),
-        ]);
+      await runWithAnalyticsFallback(async (targetDb) => {
+        const deviceRef = doc(targetDb, 'devices', deviceId);
+        const overviewRef = doc(targetDb, 'analytics', 'overview');
+        const dailyRef = doc(targetDb, 'daily_stats', todayKey);
 
-        const isNewDevice = !deviceSnap.exists();
-        const prevActiveDate = isNewDevice
-          ? ''
-          : String(deviceSnap.data()?.lastActiveDate || '');
-        const isNewActiveToday = isNewDevice || prevActiveDate !== todayKey;
+        await runTransaction(targetDb, async (tx) => {
+          const [deviceSnap, overviewSnap, dailySnap] = await Promise.all([
+            tx.get(deviceRef),
+            tx.get(overviewRef),
+            tx.get(dailyRef),
+          ]);
 
-        if (isNewDevice) {
-          tx.set(deviceRef, {
-            deviceId,
-            platform,
-            downloadCount: 0,
-            lastReleaseTag: 'none',
-            lastActiveDate: todayKey,
-            firstSeenAt: serverTimestamp(),
-            lastSeenAt: serverTimestamp(),
-          });
-        } else {
-          tx.update(deviceRef, {
-            platform,
-            lastActiveDate: todayKey,
-            lastSeenAt: serverTimestamp(),
-          });
-        }
+          const isNewDevice = !deviceSnap.exists();
+          const prevActiveDate = isNewDevice
+            ? ''
+            : String(deviceSnap.data()?.lastActiveDate || '');
+          const isNewActiveToday = isNewDevice || prevActiveDate !== todayKey;
 
-        if (isNewDevice) {
-          if (!overviewSnap.exists()) {
-            tx.set(overviewRef, {
-              totalDownloads: 0,
-              uniqueDevices: 1,
-              updatedAt: serverTimestamp(),
+          if (isNewDevice) {
+            tx.set(deviceRef, {
+              deviceId,
+              platform,
+              downloadCount: 0,
+              lastReleaseTag: 'none',
+              lastActiveDate: todayKey,
+              firstSeenAt: serverTimestamp(),
+              lastSeenAt: serverTimestamp(),
             });
           } else {
-            const prevDownloads = Number(overviewSnap.data()?.totalDownloads ?? 0);
-            const prevDevices = Number(overviewSnap.data()?.uniqueDevices ?? 0);
-            tx.update(overviewRef, {
-              totalDownloads: prevDownloads,
-              uniqueDevices: prevDevices + 1,
-              updatedAt: serverTimestamp(),
+            tx.update(deviceRef, {
+              platform,
+              lastActiveDate: todayKey,
+              lastSeenAt: serverTimestamp(),
             });
           }
-        }
 
-        if (isNewDevice || isNewActiveToday) {
-          if (!dailySnap.exists()) {
-            tx.set(dailyRef, {
-              dateKey: todayKey,
-              downloads: 0,
-              newDevices: isNewDevice ? 1 : 0,
-              activeDevices: 1,
-              updatedAt: serverTimestamp(),
-            });
-          } else {
-            const prevDownloads = Number(dailySnap.data()?.downloads ?? 0);
-            const prevNew = Number(dailySnap.data()?.newDevices ?? 0);
-            const prevActive = Number(dailySnap.data()?.activeDevices ?? 0);
-            tx.update(dailyRef, {
-              downloads: prevDownloads,
-              newDevices: prevNew + (isNewDevice ? 1 : 0),
-              activeDevices: prevActive + 1,
-              updatedAt: serverTimestamp(),
-            });
+          if (isNewDevice) {
+            if (!overviewSnap.exists()) {
+              tx.set(overviewRef, {
+                totalDownloads: 0,
+                uniqueDevices: 1,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              const prevDownloads = Number(overviewSnap.data()?.totalDownloads ?? 0);
+              const prevDevices = Number(overviewSnap.data()?.uniqueDevices ?? 0);
+              tx.update(overviewRef, {
+                totalDownloads: prevDownloads,
+                uniqueDevices: prevDevices + 1,
+                updatedAt: serverTimestamp(),
+              });
+            }
           }
-        }
+
+          if (isNewDevice || isNewActiveToday) {
+            if (!dailySnap.exists()) {
+              tx.set(dailyRef, {
+                dateKey: todayKey,
+                downloads: 0,
+                newDevices: isNewDevice ? 1 : 0,
+                activeDevices: 1,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              const prevDownloads = Number(dailySnap.data()?.downloads ?? 0);
+              const prevNew = Number(dailySnap.data()?.newDevices ?? 0);
+              const prevActive = Number(dailySnap.data()?.activeDevices ?? 0);
+              tx.update(dailyRef, {
+                downloads: prevDownloads,
+                newDevices: prevNew + (isNewDevice ? 1 : 0),
+                activeDevices: prevActive + 1,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
+        });
       });
 
       try {
@@ -253,108 +345,110 @@ export async function recordApkDownload(
   const platform = detectPlatform();
   const todayKey = getTodayDateKey();
 
-  const overviewRef = doc(db, 'analytics', 'overview');
-  const dailyRef = doc(db, 'daily_stats', todayKey);
-  const releaseRef = doc(db, 'release_stats', releaseId);
-  const deviceRef = doc(db, 'devices', deviceId);
-  const eventRef = doc(db, 'download_events', eventId);
-
   try {
-    await runTransaction(db, async (tx) => {
-      const [overviewSnap, dailySnap, releaseSnap, deviceSnap] =
-        await Promise.all([
-          tx.get(overviewRef),
-          tx.get(dailyRef),
-          tx.get(releaseRef),
-          tx.get(deviceRef),
-        ]);
+    await runWithAnalyticsFallback(async (targetDb) => {
+      const overviewRef = doc(targetDb, 'analytics', 'overview');
+      const dailyRef = doc(targetDb, 'daily_stats', todayKey);
+      const releaseRef = doc(targetDb, 'release_stats', releaseId);
+      const deviceRef = doc(targetDb, 'devices', deviceId);
+      const eventRef = doc(targetDb, 'download_events', eventId);
 
-      const isNewDevice = !deviceSnap.exists();
-      const prevActiveDate = isNewDevice
-        ? ''
-        : String(deviceSnap.data()?.lastActiveDate || '');
-      const isNewActiveToday = isNewDevice || prevActiveDate !== todayKey;
+      await runTransaction(targetDb, async (tx) => {
+        const [overviewSnap, dailySnap, releaseSnap, deviceSnap] =
+          await Promise.all([
+            tx.get(overviewRef),
+            tx.get(dailyRef),
+            tx.get(releaseRef),
+            tx.get(deviceRef),
+          ]);
 
-      if (!overviewSnap.exists()) {
-        tx.set(overviewRef, {
-          totalDownloads: 1,
-          uniqueDevices: 1,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        const prevDownloads = Number(overviewSnap.data()?.totalDownloads ?? 0);
-        const prevDevices = Number(overviewSnap.data()?.uniqueDevices ?? 0);
-        tx.update(overviewRef, {
-          totalDownloads: prevDownloads + 1,
-          uniqueDevices: prevDevices + (isNewDevice ? 1 : 0),
-          updatedAt: serverTimestamp(),
-        });
-      }
+        const isNewDevice = !deviceSnap.exists();
+        const prevActiveDate = isNewDevice
+          ? ''
+          : String(deviceSnap.data()?.lastActiveDate || '');
+        const isNewActiveToday = isNewDevice || prevActiveDate !== todayKey;
 
-      if (!dailySnap.exists()) {
-        tx.set(dailyRef, {
-          dateKey: todayKey,
-          downloads: 1,
-          newDevices: isNewDevice ? 1 : 0,
-          activeDevices: 1,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        const prevDownloads = Number(dailySnap.data()?.downloads ?? 0);
-        const prevNew = Number(dailySnap.data()?.newDevices ?? 0);
-        const prevActive = Number(dailySnap.data()?.activeDevices ?? 0);
-        tx.update(dailyRef, {
-          downloads: prevDownloads + 1,
-          newDevices: prevNew + (isNewDevice ? 1 : 0),
-          activeDevices: prevActive + (isNewActiveToday ? 1 : 0),
-          updatedAt: serverTimestamp(),
-        });
-      }
+        if (!overviewSnap.exists()) {
+          tx.set(overviewRef, {
+            totalDownloads: 1,
+            uniqueDevices: 1,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          const prevDownloads = Number(overviewSnap.data()?.totalDownloads ?? 0);
+          const prevDevices = Number(overviewSnap.data()?.uniqueDevices ?? 0);
+          tx.update(overviewRef, {
+            totalDownloads: prevDownloads + 1,
+            uniqueDevices: prevDevices + (isNewDevice ? 1 : 0),
+            updatedAt: serverTimestamp(),
+          });
+        }
 
-      if (!releaseSnap.exists()) {
-        tx.set(releaseRef, {
-          tag: releaseTag,
-          downloads: 1,
-          lastDownloadedAt: serverTimestamp(),
-        });
-      } else {
-        const prevReleaseDownloads = Number(releaseSnap.data()?.downloads ?? 0);
-        tx.update(releaseRef, {
-          downloads: prevReleaseDownloads + 1,
-          lastDownloadedAt: serverTimestamp(),
-        });
-      }
+        if (!dailySnap.exists()) {
+          tx.set(dailyRef, {
+            dateKey: todayKey,
+            downloads: 1,
+            newDevices: isNewDevice ? 1 : 0,
+            activeDevices: 1,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          const prevDownloads = Number(dailySnap.data()?.downloads ?? 0);
+          const prevNew = Number(dailySnap.data()?.newDevices ?? 0);
+          const prevActive = Number(dailySnap.data()?.activeDevices ?? 0);
+          tx.update(dailyRef, {
+            downloads: prevDownloads + 1,
+            newDevices: prevNew + (isNewDevice ? 1 : 0),
+            activeDevices: prevActive + (isNewActiveToday ? 1 : 0),
+            updatedAt: serverTimestamp(),
+          });
+        }
 
-      if (isNewDevice) {
-        tx.set(deviceRef, {
+        if (!releaseSnap.exists()) {
+          tx.set(releaseRef, {
+            tag: releaseTag,
+            downloads: 1,
+            lastDownloadedAt: serverTimestamp(),
+          });
+        } else {
+          const prevReleaseDownloads = Number(releaseSnap.data()?.downloads ?? 0);
+          tx.update(releaseRef, {
+            downloads: prevReleaseDownloads + 1,
+            lastDownloadedAt: serverTimestamp(),
+          });
+        }
+
+        if (isNewDevice) {
+          tx.set(deviceRef, {
+            deviceId,
+            platform,
+            downloadCount: 1,
+            lastReleaseTag: releaseTag,
+            lastActiveDate: todayKey,
+            firstSeenAt: serverTimestamp(),
+            lastSeenAt: serverTimestamp(),
+          });
+        } else {
+          const prevDeviceDownloads = Number(
+            deviceSnap.data()?.downloadCount ?? 0
+          );
+          tx.update(deviceRef, {
+            platform,
+            downloadCount: prevDeviceDownloads + 1,
+            lastReleaseTag: releaseTag,
+            lastActiveDate: todayKey,
+            lastSeenAt: serverTimestamp(),
+          });
+        }
+
+        tx.set(eventRef, {
+          eventId,
           deviceId,
+          releaseTag,
           platform,
-          downloadCount: 1,
-          lastReleaseTag: releaseTag,
-          lastActiveDate: todayKey,
-          firstSeenAt: serverTimestamp(),
-          lastSeenAt: serverTimestamp(),
+          source,
+          createdAt: serverTimestamp(),
         });
-      } else {
-        const prevDeviceDownloads = Number(
-          deviceSnap.data()?.downloadCount ?? 0
-        );
-        tx.update(deviceRef, {
-          platform,
-          downloadCount: prevDeviceDownloads + 1,
-          lastReleaseTag: releaseTag,
-          lastActiveDate: todayKey,
-          lastSeenAt: serverTimestamp(),
-        });
-      }
-
-      tx.set(eventRef, {
-        eventId,
-        deviceId,
-        releaseTag,
-        platform,
-        source,
-        createdAt: serverTimestamp(),
       });
     });
 
@@ -368,13 +462,62 @@ export async function recordApkDownload(
   }
 }
 
+export async function fetchOverviewAndDailyStats(dateKey: string): Promise<{
+  overview: AnalyticsOverviewData;
+  dailyStats: DailyStatsData;
+}> {
+  try {
+    return await runWithAnalyticsFallback(async (targetDb, isFallback) => {
+      const [overviewSnap, dailySnap] = await Promise.all([
+        getDoc(doc(targetDb, 'analytics', 'overview')),
+        getDoc(doc(targetDb, 'daily_stats', dateKey)),
+      ]);
+
+      const rawOverview: AnalyticsOverviewData = overviewSnap.exists()
+        ? {
+            totalDownloads: Number(overviewSnap.data()?.totalDownloads ?? 0),
+            uniqueDevices: Number(overviewSnap.data()?.uniqueDevices ?? 0),
+          }
+        : { totalDownloads: 0, uniqueDevices: 0 };
+
+      const overview: AnalyticsOverviewData = isFallback
+        ? {
+            totalDownloads:
+              LEGACY_BASELINE_OVERVIEW.totalDownloads +
+              rawOverview.totalDownloads,
+            uniqueDevices:
+              LEGACY_BASELINE_OVERVIEW.uniqueDevices +
+              rawOverview.uniqueDevices,
+          }
+        : rawOverview;
+
+      const dailyStats: DailyStatsData = dailySnap.exists()
+        ? {
+            dateKey,
+            downloads: Number(dailySnap.data()?.downloads ?? 0),
+            newDevices: Number(dailySnap.data()?.newDevices ?? 0),
+            activeDevices: Number(dailySnap.data()?.activeDevices ?? 0),
+          }
+        : { dateKey, downloads: 0, newDevices: 0, activeDevices: 0 };
+
+      return { overview, dailyStats };
+    });
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.GET,
+      `analytics/overview,daily_stats/${dateKey}`
+    );
+  }
+}
+
 export function subscribeToAnalyticsOverview(
   onData: (data: AnalyticsOverviewData) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
   const path = 'analytics/overview';
   return onSnapshot(
-    doc(db, 'analytics', 'overview'),
+    doc(analyticsDb, 'analytics', 'overview'),
     (snap) => {
       if (!snap.exists()) {
         onData({ totalDownloads: 0, uniqueDevices: 0 });
@@ -407,7 +550,7 @@ export function subscribeToDailyStats(
 ): Unsubscribe {
   const path = `daily_stats/${dateKey}`;
   return onSnapshot(
-    doc(db, 'daily_stats', dateKey),
+    doc(analyticsDb, 'daily_stats', dateKey),
     (snap) => {
       if (!snap.exists()) {
         onData({ dateKey, downloads: 0, newDevices: 0, activeDevices: 0 });
@@ -442,20 +585,22 @@ export async function fetchActivityCounts(): Promise<ActivityCountsData> {
   const twentyFourHoursAgo = Timestamp.fromMillis(now - 24 * 60 * 60 * 1000);
 
   try {
-    const devicesCol = collection(db, path);
-    const [nowSnap, daySnap] = await Promise.all([
-      getCountFromServer(
-        query(devicesCol, where('lastSeenAt', '>=', fiveMinutesAgo))
-      ),
-      getCountFromServer(
-        query(devicesCol, where('lastSeenAt', '>=', twentyFourHoursAgo))
-      ),
-    ]);
+    return await runWithAnalyticsFallback(async (targetDb) => {
+      const devicesCol = collection(targetDb, path);
+      const [nowSnap, daySnap] = await Promise.all([
+        getCountFromServer(
+          query(devicesCol, where('lastSeenAt', '>=', fiveMinutesAgo))
+        ),
+        getCountFromServer(
+          query(devicesCol, where('lastSeenAt', '>=', twentyFourHoursAgo))
+        ),
+      ]);
 
-    return {
-      activeNow: nowSnap.data().count,
-      active24h: daySnap.data().count,
-    };
+      return {
+        activeNow: nowSnap.data().count,
+        active24h: daySnap.data().count,
+      };
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -464,15 +609,17 @@ export async function fetchActivityCounts(): Promise<ActivityCountsData> {
 export async function fetchReleaseStatsMap(): Promise<Record<string, number>> {
   const path = 'release_stats';
   try {
-    const snap = await getDocs(query(collection(db, path), limit(20)));
-    const map: Record<string, number> = {};
-    snap.forEach((docSnap) => {
-      const data = docSnap.data();
-      if (typeof data.tag === 'string') {
-        map[data.tag] = Number(data.downloads ?? 0);
-      }
+    return await runWithAnalyticsFallback(async (targetDb) => {
+      const snap = await getDocs(query(collection(targetDb, path), limit(20)));
+      const map: Record<string, number> = {};
+      snap.forEach((docSnap) => {
+        const data = docSnap.data();
+        if (typeof data.tag === 'string') {
+          map[data.tag] = Number(data.downloads ?? 0);
+        }
+      });
+      return map;
     });
-    return map;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -483,23 +630,25 @@ export async function fetchRecentDownloadEvents(): Promise<
 > {
   const path = 'download_events';
   try {
-    const q = query(
-      collection(db, path),
-      orderBy('createdAt', 'desc'),
-      limit(20)
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((docSnap) => {
-      const d = docSnap.data();
-      const ts = d.createdAt as Timestamp | undefined;
-      return {
-        eventId: String(d.eventId ?? docSnap.id),
-        deviceId: String(d.deviceId ?? ''),
-        releaseTag: String(d.releaseTag ?? ''),
-        platform: (d.platform as ClientPlatform) || 'Other',
-        source: (d.source as DownloadSource) || 'hero',
-        createdAtMs: ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now(),
-      };
+    return await runWithAnalyticsFallback(async (targetDb) => {
+      const q = query(
+        collection(targetDb, path),
+        orderBy('createdAt', 'desc'),
+        limit(20)
+      );
+      const snap = await getDocs(q);
+      return snap.docs.map((docSnap) => {
+        const d = docSnap.data();
+        const ts = d.createdAt as Timestamp | undefined;
+        return {
+          eventId: String(d.eventId ?? docSnap.id),
+          deviceId: String(d.deviceId ?? ''),
+          releaseTag: String(d.releaseTag ?? ''),
+          platform: (d.platform as ClientPlatform) || 'Other',
+          source: (d.source as DownloadSource) || 'hero',
+          createdAtMs: ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now(),
+        };
+      });
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);

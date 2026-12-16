@@ -20,14 +20,17 @@ import {
   type SubmitReviewInput,
 } from './lib/reviews';
 import {
+  ANALYTICS_CACHE_TTL_MS,
   fetchActivityCounts,
+  fetchOverviewAndDailyStats,
   fetchRecentDownloadEvents,
   fetchReleaseStatsMap,
+  getCachedAnalyticsSnapshot,
   getTodayDateKey,
+  isQuotaExceededError,
   recordApkDownload,
   registerDeviceHeartbeat,
-  subscribeToAnalyticsOverview,
-  subscribeToDailyStats,
+  saveCachedAnalyticsSnapshot,
   type ActivityCountsData,
   type AnalyticsOverviewData,
   type DailyStatsData,
@@ -234,25 +237,39 @@ export default function App() {
   const [isSyncingReleases, setIsSyncingReleases] = useState<boolean>(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  const [overview, setOverview] = useState<AnalyticsOverviewData>({
-    totalDownloads: 0,
-    uniqueDevices: 0,
-  });
   const [todayKey] = useState<string>(() => getTodayDateKey());
-  const [dailyStats, setDailyStats] = useState<DailyStatsData>({
-    dateKey: todayKey,
-    downloads: 0,
-    newDevices: 0,
-    activeDevices: 0,
-  });
-  const [activity, setActivity] = useState<ActivityCountsData>({
-    activeNow: 0,
-    active24h: 0,
-  });
-  const [releaseStatsMap, setReleaseStatsMap] = useState<Record<string, number>>(
-    {}
+  const [overview, setOverview] = useState<AnalyticsOverviewData>(
+    () =>
+      getCachedAnalyticsSnapshot()?.overview ?? {
+        totalDownloads: 0,
+        uniqueDevices: 0,
+      }
   );
-  const [recentEvents, setRecentEvents] = useState<DownloadEventRecord[]>([]);
+  const [dailyStats, setDailyStats] = useState<DailyStatsData>(() => {
+    const cached = getCachedAnalyticsSnapshot()?.dailyStats;
+    if (cached && cached.dateKey === todayKey) return cached;
+    return {
+      dateKey: todayKey,
+      downloads: 0,
+      newDevices: 0,
+      activeDevices: 0,
+    };
+  });
+  const [activity, setActivity] = useState<ActivityCountsData>(
+    () =>
+      getCachedAnalyticsSnapshot()?.activity ?? {
+        activeNow: 0,
+        active24h: 0,
+      }
+  );
+  const [releaseStatsMap, setReleaseStatsMap] = useState<Record<string, number>>(
+    () => getCachedAnalyticsSnapshot()?.releaseStatsMap ?? {}
+  );
+  const [recentEvents, setRecentEvents] = useState<DownloadEventRecord[]>(
+    () => getCachedAnalyticsSnapshot()?.recentEvents ?? []
+  );
+  const [isAnalyticsDetailsOpen, setIsAnalyticsDetailsOpen] =
+    useState<boolean>(false);
   const [isRefreshingAnalytics, setIsRefreshingAnalytics] =
     useState<boolean>(false);
   const [analyticsSyncError, setAnalyticsSyncError] = useState<string | null>(
@@ -269,26 +286,75 @@ export default function App() {
   const [isLoadingReviews, setIsLoadingReviews] = useState<boolean>(true);
   const [reviewsSyncError, setReviewsSyncError] = useState<string | null>(null);
 
-  const refreshAnalyticsSnapshots = useCallback(async () => {
-    setIsRefreshingAnalytics(true);
-    try {
-      const [activityCounts, perRelease, events] = await Promise.all([
-        fetchActivityCounts(),
-        fetchReleaseStatsMap(),
-        fetchRecentDownloadEvents(),
-      ]);
-      setActivity(activityCounts);
-      setReleaseStatsMap(perRelease);
-      setRecentEvents(events);
-      setAnalyticsSyncError(null);
-    } catch {
-      setAnalyticsSyncError(
-        'Live analytics temporarily unavailable — APK downloads remain active.'
-      );
-    } finally {
-      setIsRefreshingAnalytics(false);
-    }
-  }, []);
+  const refreshAnalyticsSnapshots = useCallback(
+    async (options?: { force?: boolean; includeDetails?: boolean }) => {
+      const force = options?.force ?? false;
+      const includeDetails = options?.includeDetails ?? isAnalyticsDetailsOpen;
+      const cached = getCachedAnalyticsSnapshot();
+
+      if (
+        !force &&
+        cached?.overview &&
+        cached?.dailyStats?.dateKey === todayKey &&
+        Date.now() - cached.savedAtMs < ANALYTICS_CACHE_TTL_MS &&
+        (!includeDetails || cached.releaseStatsMap)
+      ) {
+        setAnalyticsSyncError(null);
+        return;
+      }
+
+      setIsRefreshingAnalytics(true);
+      try {
+        const [core, activityCounts] = await Promise.all([
+          fetchOverviewAndDailyStats(todayKey),
+          fetchActivityCounts(),
+        ]);
+
+        setOverview(core.overview);
+        setDailyStats(core.dailyStats);
+        setActivity(activityCounts);
+
+        const cachePatch: {
+          overview: AnalyticsOverviewData;
+          dailyStats: DailyStatsData;
+          activity: ActivityCountsData;
+          releaseStatsMap?: Record<string, number>;
+          recentEvents?: DownloadEventRecord[];
+        } = {
+          overview: core.overview,
+          dailyStats: core.dailyStats,
+          activity: activityCounts,
+        };
+
+        if (includeDetails) {
+          const [perRelease, events] = await Promise.all([
+            fetchReleaseStatsMap(),
+            fetchRecentDownloadEvents(),
+          ]);
+          setReleaseStatsMap(perRelease);
+          setRecentEvents(events);
+          cachePatch.releaseStatsMap = perRelease;
+          cachePatch.recentEvents = events;
+        }
+
+        saveCachedAnalyticsSnapshot(cachePatch);
+        setAnalyticsSyncError(null);
+      } catch (err) {
+        if (isQuotaExceededError(err)) {
+          setAnalyticsSyncError(
+            'Daily analytics read quota reached (resets at midnight PT) — APK downloads remain active.'
+          );
+        } else {
+          setAnalyticsSyncError(
+            'Live analytics temporarily unavailable — APK downloads remain active.'
+          );
+        }
+      } finally {
+        setIsRefreshingAnalytics(false);
+      }
+    },
+    [todayKey, isAnalyticsDetailsOpen]
+  );
 
   const refreshReviews = useCallback(async () => {
     setIsLoadingReviews(true);
@@ -306,26 +372,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const handleSyncError = () => {
-      setAnalyticsSyncError(
-        'Live analytics temporarily unavailable — APK downloads remain active.'
-      );
-    };
-
-    const unsubOverview = subscribeToAnalyticsOverview((data) => {
-      setOverview(data);
-      setAnalyticsSyncError(null);
-    }, handleSyncError);
-
-    const unsubDaily = subscribeToDailyStats(
-      todayKey,
-      (data) => {
-        setDailyStats(data);
-        setAnalyticsSyncError(null);
-      },
-      handleSyncError
-    );
-
     const unsubReviews = subscribeToRecentReviews(
       (items) => {
         setReviews(items);
@@ -358,12 +404,10 @@ export default function App() {
     registerDeviceHeartbeat()
       .catch(() => {})
       .finally(() => {
-        void refreshAnalyticsSnapshots();
+        void refreshAnalyticsSnapshots({ includeDetails: false });
       });
 
     return () => {
-      unsubOverview();
-      unsubDaily();
       unsubReviews();
       unsubReviewSummary();
     };
@@ -372,7 +416,7 @@ export default function App() {
   const handleTrackDownload = useCallback(
     (tag: string, source: DownloadSource) => {
       void recordApkDownload(tag, source)
-        .then(() => refreshAnalyticsSnapshots())
+        .then(() => refreshAnalyticsSnapshots({ force: true }))
         .catch(() => {});
     },
     [refreshAnalyticsSnapshots]
@@ -997,7 +1041,21 @@ export default function App() {
           onRefresh={() => {
             void registerDeviceHeartbeat(true)
               .catch(() => {})
-              .finally(() => refreshAnalyticsSnapshots());
+              .finally(() =>
+                refreshAnalyticsSnapshots({
+                  force: true,
+                  includeDetails: isAnalyticsDetailsOpen,
+                })
+              );
+          }}
+          onToggleDetails={(open) => {
+            setIsAnalyticsDetailsOpen(open);
+            if (open) {
+              void refreshAnalyticsSnapshots({
+                force: true,
+                includeDetails: true,
+              });
+            }
           }}
         />
 
