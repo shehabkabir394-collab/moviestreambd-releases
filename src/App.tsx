@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
-  Check,
   Copy,
   Download,
   Megaphone,
   PauseCircle,
-  Smartphone,
+  ShieldCheck,
   Tv,
 } from 'lucide-react';
 import { Navbar } from './components/Navbar';
-import { PlatformDownloadSection } from './components/PlatformDownloadSection';
+import { MotionPromoSection } from './components/MotionPromoSection';
 import { ScreenshotShowcase } from './components/ScreenshotShowcase';
-import { LightboxModal } from './components/LightboxModal';
+import { FeaturesBentoSection } from './components/FeaturesBentoSection';
+import { PlatformDownloadSection } from './components/PlatformDownloadSection';
 import { ReleaseDetails } from './components/ReleaseDetails';
+import { InstallGuideSection } from './components/InstallGuideSection';
 import { AppReviewsSection } from './components/AppReviewsSection';
+import { FaqSection } from './components/FaqSection';
+import { LightboxModal } from './components/LightboxModal';
 import { AdminPanel } from './components/AdminPanel';
+import { MovieStreamLogoMark } from './components/MovieStreamLogo';
 import { auth } from './lib/firebase';
 import {
   fetchPortalConfig,
@@ -52,9 +56,13 @@ import {
   type DownloadEventRecord,
   type DownloadSource,
 } from './lib/analytics';
+import { PORTAL_I18N, type PortalLang } from './data/i18n';
 import {
+  compareSemverTagsDesc,
   formatMegabytes,
+  getAutoLatestApkHref,
   getReleaseApkInfo,
+  GITHUB_LATEST_RELEASE_API,
   GITHUB_RELEASES_API,
   GITHUB_RELEASES_URL,
   isTvAssetName,
@@ -65,7 +73,7 @@ import {
   type AppEdition,
   type AppRelease,
 } from './data/releases';
-import { TV_HOME_PREVIEW_IMAGE, TV_PREVIEW_SLIDES } from './data/tvPreviews';
+import { TV_PREVIEW_SLIDES } from './data/tvPreviews';
 import {
   copyTextToClipboard,
   getApkFilename,
@@ -90,118 +98,17 @@ interface GitHubReleaseResponse {
   assets?: GitHubAssetResponse[];
 }
 
-const PHONE_FEATURES = [
-  {
-    index: '01',
-    title: 'Live Sports & Regional Platforms',
-    description:
-      'Stream Chorki, Bongo, Hoichoi, C-Drama, J-Drama, and live football fixtures including LaLiga and Serie A right from the mobile hub.',
-    span: 'md:col-span-7',
-  },
-  {
-    index: '02',
-    title: 'Last 24h Updates & A–Z Catalog',
-    description:
-      'Discover fresh 1080p uploads, Trending Top 10 charts, Hindi dubbed WEB-DL releases, and filter the full catalog alphabetically.',
-    span: 'md:col-span-5',
-  },
-  {
-    index: '03',
-    title: 'Offline Saves & JSON Backup',
-    description:
-      'Save titles offline, organize Favorites and Watch Later shelves, and back up or restore your entire phone library in one JSON file.',
-    span: 'md:col-span-5',
-  },
-  {
-    index: '04',
-    title: 'Family Safe & Stream Controls',
-    description:
-      'Switch catalog language, enable Family Safe Mode, lock default 1080p/4K stream quality, or request missing titles directly.',
-    span: 'md:col-span-7',
-  },
-];
-
-const TV_FEATURES = [
-  {
-    index: '01',
-    title: '10-Foot Leanback Home Hub',
-    description:
-      'Built from the ground up for large TV screens with bold focus highlights across Chorki, Hoichoi, Bangla Natok, K-Drama, and Live Sports.',
-    span: 'md:col-span-7',
-  },
-  {
-    index: '02',
-    title: 'D-Pad & Remote Control Ready',
-    description:
-      'Navigate categories, search titles, switch episodes, and adjust playback effortlessly with any Android TV, Mi Box, or Fire TV remote.',
-    span: 'md:col-span-5',
-  },
-  {
-    index: '03',
-    title: '1080p & 4K Big-Screen Player',
-    description:
-      'Hardware-accelerated video playback with instant resolution switching, Bangla/English subtitles, and multi-audio track support.',
-    span: 'md:col-span-5',
-  },
-  {
-    index: '04',
-    title: 'Easy Downloader & Box Sideloading',
-    description:
-      'Install directly on Android TV, Google TV, Mi TV Stick, or TV Boxes using Downloader link copy or Send Files to TV.',
-    span: 'md:col-span-7',
-  },
-];
-
-const INSTALL_STEPS = [
-  {
-    step: '1',
-    title: 'Download the Phone APK',
-    description:
-      'Tap Download Phone APK above. The mobile build downloads directly in a few seconds.',
-    bangla: 'উপরের Download Phone APK বাটনে ট্যাপ করে ফাইলটি ডাউনলোড করুন।',
-  },
-  {
-    step: '2',
-    title: 'Allow Unknown Sources (Once)',
-    description:
-      'Open the downloaded .apk file and allow Chrome or Files permission to install apps when Android prompts.',
-    bangla: 'ফাইলটি খুলে অজানা উৎস (Unknown Sources) থেকে ইনস্টলের অনুমতি দিন।',
-  },
-  {
-    step: '3',
-    title: 'Install & Watch',
-    description:
-      'Tap Install (or Update if you already have MovieStream BD installed — your watchlist and saved library stay safe).',
-    bangla: 'Install বাটনে ট্যাপ করে অ্যাপটি ওপেন করুন এবং উপভোগ করুন।',
-  },
-];
-
-const TV_INSTALL_STEPS = [
-  {
-    step: '1',
-    title: 'Download TV APK or Copy Link',
-    description:
-      'Download the Android TV APK on your phone, or click Copy TV Link above and paste it into the Downloader app on your Android TV / Fire TV.',
-    bangla: 'ফোনে TV APK ডাউনলোড করুন অথবা Copy TV Link চেপে টিভির Downloader অ্যাপে পেস্ট করুন।',
-  },
-  {
-    step: '2',
-    title: 'Send to TV & Allow Unknown Apps',
-    description:
-      'Transfer via Send Files to TV or a USB pen drive, then enable Install unknown apps for Downloader / File Manager in TV Settings → Security.',
-    bangla: 'Send Files to TV বা পেনড্রাইভে টিভিতে পাঠান এবং TV Settings থেকে Install unknown apps অনুমতি দিন।',
-  },
-  {
-    step: '3',
-    title: 'Install & Stream on Big Screen',
-    description:
-      'Open the .apk from your TV File Manager or Downloader, select Install, and enjoy 1080p/4K movies and Live Sports with your TV remote.',
-    bangla: 'টিভির ফাইল ম্যানেজার থেকে APK ইনস্টল করে টিভি রিমোট দিয়েই বড় পর্দায় উপভোগ করুন।',
-  },
-];
-
 const MOBILE_CACHE_KEY = 'msbd_cached_mobile_releases_v3';
 const TV_CACHE_KEY = 'msbd_cached_tv_releases_v3';
+const LANG_CACHE_KEY = 'msbd_lang';
+
+function getInitialLang(): PortalLang {
+  try {
+    return localStorage.getItem(LANG_CACHE_KEY) === 'bn' ? 'bn' : 'en';
+  } catch {
+    return 'en';
+  }
+}
 
 function getInitialMobileReleases(): AppRelease[] {
   try {
@@ -227,13 +134,16 @@ function getInitialTvReleases(): AppRelease[] {
     if (!Array.isArray(parsed) || parsed.length === 0 || !parsed[0]?.tag) {
       return SEED_TV_RELEASES;
     }
-    return parsed;
+    const cachedDate = Date.parse(parsed[0].publishedAt || '') || 0;
+    const seedDate = Date.parse(SEED_TV_RELEASES[0].publishedAt || '') || 0;
+    return cachedDate >= seedDate ? parsed : SEED_TV_RELEASES;
   } catch {
     return SEED_TV_RELEASES;
   }
 }
 
 export default function App() {
+  const [lang, setLang] = useState<PortalLang>(getInitialLang);
   const [mobileReleases, setMobileReleases] = useState<AppRelease[]>(
     getInitialMobileReleases
   );
@@ -247,10 +157,18 @@ export default function App() {
     () => getInitialTvReleases()[0].tag
   );
   const [edition, setEdition] = useState<AppEdition>('mobile');
-  const [copiedHeroTvLink, setCopiedHeroTvLink] = useState<boolean>(false);
+  const [heroSlideIdx, setHeroSlideIdx] = useState<number>(0);
   const [isLiveSynced, setIsLiveSynced] = useState<boolean>(false);
+  const [hasApiBackend, setHasApiBackend] = useState<boolean>(false);
   const [isSyncingReleases, setIsSyncingReleases] = useState<boolean>(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  const [toastMsg, setToastMsg] = useState<string>('');
+  const [toastVisible, setToastVisible] = useState<boolean>(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const [stickyVisible, setStickyVisible] = useState<boolean>(false);
+  const heroActionRef = useRef<HTMLDivElement>(null);
 
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -287,6 +205,50 @@ export default function App() {
   );
   const [isLoadingReviews, setIsLoadingReviews] = useState<boolean>(true);
   const [reviewsSyncError, setReviewsSyncError] = useState<string | null>(null);
+
+  const t = PORTAL_I18N[lang];
+
+  const handleChangeLang = useCallback((nextLang: PortalLang) => {
+    setLang(nextLang);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = nextLang;
+    }
+    try {
+      localStorage.setItem(LANG_CACHE_KEY, nextLang);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
+  }, [lang]);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setToastVisible(true);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastVisible(false);
+    }, 2400);
+  }, []);
+
+  useEffect(() => {
+    const el = heroActionRef.current;
+    if (!el || !('IntersectionObserver' in window) || isAdminOpen) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        setStickyVisible(!(entries[0]?.isIntersecting ?? true));
+      },
+      { threshold: 0 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [isAdminOpen]);
 
   const refreshAnalyticsSnapshots = useCallback(
     async (options?: { force?: boolean; includeDetails?: boolean }) => {
@@ -371,7 +333,7 @@ export default function App() {
         setIsLoadingReviews(false);
         if (err.message.includes('Missing or insufficient permissions')) {
           setReviewsSyncError(
-            'Publish the updated firestore.rules in Firebase Console (isometric-discovery-kkpm1) to enable live reviews.'
+            'Publish the updated firestore.rules in Firebase Console to enable live reviews.'
           );
         } else {
           setReviewsSyncError(
@@ -472,11 +434,14 @@ export default function App() {
     ): { mobile: AppRelease[]; tv: AppRelease[] } => {
       const sorted = data
         .filter((item) => !item.draft && item.tag_name)
-        .sort(
-          (a, b) =>
+        .sort((a, b) => {
+          const dateDiff =
             (Date.parse(b.published_at || '') || 0) -
-            (Date.parse(a.published_at || '') || 0)
-        );
+            (Date.parse(a.published_at || '') || 0);
+          return dateDiff !== 0
+            ? dateDiff
+            : compareSemverTagsDesc(a.tag_name, b.tag_name);
+        });
 
       const mobile: AppRelease[] = [];
       const tv: AppRelease[] = [];
@@ -634,7 +599,6 @@ export default function App() {
     async (force = false, signal?: AbortSignal) => {
       setIsSyncingReleases(true);
       try {
-        // 1. Try local full-stack proxy (/api/releases) — serves separate mobile & TV tracks + private TV repo proxy
         try {
           const proxyRes = await fetch(
             `./api/releases${force ? '?force=1' : ''}`,
@@ -657,6 +621,7 @@ export default function App() {
                 Array.isArray(payload.releases) &&
                 payload.releases.length > 0
               ) {
+                setHasApiBackend(true);
                 applySyncedTracks(payload.releases, payload.tvReleases);
                 return;
               }
@@ -666,7 +631,6 @@ export default function App() {
           if (err instanceof DOMException && err.name === 'AbortError') throw err;
         }
 
-        // 2. Static hosting path (e.g. GitHub Pages): load dedicated CI-baked ./tv-releases.json first if present
         let staticTvReleases: AppRelease[] | undefined;
         try {
           const tvSnapRes = await fetch('./tv-releases.json', {
@@ -686,25 +650,47 @@ export default function App() {
           if (err instanceof DOMException && err.name === 'AbortError') throw err;
         }
 
-        // 3. Fallback to GitHub REST API directly for Phone releases
         try {
-          const ghRes = await fetch(GITHUB_RELEASES_API, {
-            signal,
-            cache: 'no-store',
-            headers: { Accept: 'application/vnd.github+json' },
-          });
+          const [ghRes, latestRes] = await Promise.all([
+            fetch(GITHUB_RELEASES_API, {
+              signal,
+              cache: 'no-store',
+              headers: { Accept: 'application/vnd.github+json' },
+            }),
+            fetch(GITHUB_LATEST_RELEASE_API, {
+              signal,
+              cache: 'no-store',
+              headers: { Accept: 'application/vnd.github+json' },
+            }).catch(() => null),
+          ]);
           if (ghRes.ok) {
             const data = (await ghRes.json()) as GitHubReleaseResponse[] | null;
-            if (Array.isArray(data) && data.length > 0) {
-              const { mobile, tv } = parseGitHubPayload(data);
-              if (mobile.length > 0) {
-                applySyncedTracks(
-                  mobile,
-                  staticTvReleases && staticTvReleases.length > 0
-                    ? staticTvReleases
-                    : tv
-                );
-                return;
+            if (Array.isArray(data)) {
+              if (latestRes && latestRes.ok) {
+                try {
+                  const latestItem = (await latestRes.json()) as GitHubReleaseResponse;
+                  if (
+                    latestItem?.tag_name &&
+                    !latestItem.draft &&
+                    !data.some((item) => item.tag_name === latestItem.tag_name)
+                  ) {
+                    data.unshift(latestItem);
+                  }
+                } catch {
+                  // Ignore /releases/latest parse issue
+                }
+              }
+              if (data.length > 0) {
+                const { mobile, tv } = parseGitHubPayload(data);
+                if (mobile.length > 0) {
+                  applySyncedTracks(
+                    mobile,
+                    staticTvReleases && staticTvReleases.length > 0
+                      ? staticTvReleases
+                      : tv
+                  );
+                  return;
+                }
               }
             }
           }
@@ -712,7 +698,6 @@ export default function App() {
           if (err instanceof DOMException && err.name === 'AbortError') throw err;
         }
 
-        // 4. Fallback to CI-baked static snapshot (./releases.json) if GitHub REST API failed/rate-limited
         try {
           const snapRes = await fetch('./releases.json', {
             signal,
@@ -763,12 +748,12 @@ export default function App() {
         lastCheckedAt = Date.now();
         void syncReleases(false, controller.signal);
       }
-    }, 60_000);
+    }, 15_000);
 
     const handleResumeSync = () => {
       if (document.visibilityState !== 'visible') return;
       const now = Date.now();
-      if (now - lastCheckedAt < 15_000) return;
+      if (now - lastCheckedAt < 3_000) return;
       lastCheckedAt = now;
       void syncReleases(false, controller.signal);
     };
@@ -799,12 +784,41 @@ export default function App() {
   const activeLatestRelease =
     edition === 'tv' ? latestTvRelease : latestMobileRelease;
   const activeLatestApk = edition === 'tv' ? latestTvApk : latestMobileApk;
-  const activeLatestSize = formatMegabytes(activeLatestApk.sizeBytes);
+  const mobileSize = formatMegabytes(latestMobileApk.sizeBytes);
+  const tvSize = formatMegabytes(latestTvApk.sizeBytes);
+  const mobileFilename = getApkFilename(
+    latestMobileApk.latestUrl,
+    latestMobileRelease.tag,
+    'mobile'
+  );
+  const tvFilename = getApkFilename(
+    latestTvApk.latestUrl,
+    latestTvRelease.tag,
+    'tv'
+  );
   const activeLatestFilename = getApkFilename(
     activeLatestApk.latestUrl,
     activeLatestRelease.tag,
     edition
   );
+  const autoLatestMobileHref = getAutoLatestApkHref({
+    release: latestMobileRelease,
+    edition: 'mobile',
+    hasApiBackend,
+    isLiveSynced,
+  });
+  const autoLatestTvHref = getAutoLatestApkHref({
+    release: latestTvRelease,
+    edition: 'tv',
+    hasApiBackend,
+    isLiveSynced,
+    tvOverrideUrl: portalConfig.tvApkOverrideUrl,
+  });
+  const autoLatestActiveHref =
+    edition === 'tv' ? autoLatestTvHref : autoLatestMobileHref;
+  const isDynamicMobileHref = autoLatestMobileHref.includes('/api/download/latest');
+  const isDynamicTvHref = autoLatestTvHref.includes('/api/download/latest');
+  const isDynamicActiveHref = autoLatestActiveHref.includes('/api/download/latest');
 
   const handleOpenAdmin = () => {
     setIsAdminOpen((prev) => {
@@ -813,7 +827,7 @@ export default function App() {
         if (next) {
           window.history.replaceState(null, '', '#admin');
         } else if (window.location.hash === '#admin') {
-          window.history.replaceState(null, '', '#top');
+          window.history.replaceState(null, '', '#home');
         }
       }
       return next;
@@ -823,7 +837,7 @@ export default function App() {
   const handleCloseAdmin = () => {
     setIsAdminOpen(false);
     if (typeof window !== 'undefined' && window.location.hash === '#admin') {
-      window.history.replaceState(null, '', '#top');
+      window.history.replaceState(null, '', '#home');
     }
   };
 
@@ -839,16 +853,14 @@ export default function App() {
     void syncReleases(true);
   };
 
-  const handleCopyHeroTvLink = async () => {
-    const absUrl = resolveAbsoluteUrl(latestTvApk.latestUrl);
+  const handleCopyTvLink = useCallback(async () => {
+    const absUrl = resolveAbsoluteUrl(autoLatestTvHref);
     const ok = await copyTextToClipboard(absUrl);
     if (ok) {
-      setCopiedHeroTvLink(true);
-      window.setTimeout(() => setCopiedHeroTvLink(false), 2200);
+      showToast(t.toast_copied);
     }
-  };
+  }, [autoLatestTvHref, showToast, t.toast_copied]);
 
-  const activeFeatures = edition === 'tv' ? TV_FEATURES : PHONE_FEATURES;
   const activeLightboxSlides =
     edition === 'tv' ? TV_PREVIEW_SLIDES : PREVIEW_SLIDES;
 
@@ -883,21 +895,18 @@ export default function App() {
   };
 
   const isOwnerAdmin = isOwnerAdminUser(authUser);
+  const currentHeroSlide = PREVIEW_SLIDES[heroSlideIdx] ?? PREVIEW_SLIDES[0];
 
   return (
-    <div id="top" className="min-h-screen bg-[#09090B] text-zinc-100">
+    <div id="top" className="min-h-screen text-zinc-100">
       <Navbar
-        latestDownloadUrl={activeLatestApk.latestUrl}
-        latestTag={activeLatestRelease.tag}
-        edition={edition}
+        latestTag={latestMobileRelease.tag}
+        lang={lang}
+        onChangeLang={handleChangeLang}
         isAdminOpen={isAdminOpen}
         showAdminButton={isOwnerAdmin || isAdminOpen}
-        downloadsPaused={portalConfig.downloadsPaused}
         onToggleAdmin={handleOpenAdmin}
         onNavigateSection={handleCloseAdmin}
-        onDownloadClick={() =>
-          handleTrackDownload(activeLatestApk.trackTag, 'navbar')
-        }
       />
 
       {isAdminOpen ? (
@@ -923,461 +932,405 @@ export default function App() {
           />
         </main>
       ) : (
-      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 pb-20 space-y-16">
-        {portalConfig.bannerEnabled && portalConfig.bannerText ? (
-          <div
-            role="status"
-            className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium ${bannerToneClasses}`}
+        <main className="mx-auto max-w-[1080px] px-[18px]">
+          {portalConfig.bannerEnabled && portalConfig.bannerText ? (
+            <div
+              role="status"
+              className={`mt-5 flex items-center gap-3 rounded-[14px] border px-4 py-3 text-xs sm:text-sm font-medium ${bannerToneClasses}`}
+            >
+              <Megaphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{portalConfig.bannerText}</span>
+            </div>
+          ) : null}
+
+          {/* HERO SPOTLIGHT — Asymmetric Cinema Stage */}
+          <section
+            id="home"
+            className="grid grid-cols-1 items-center gap-8 py-9 md:grid-cols-[1.15fr_0.85fr] md:gap-11 md:py-14"
           >
-            <Megaphone className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{portalConfig.bannerText}</span>
-          </div>
-        ) : null}
-
-        {/* Split Hero Section — Dedicated Phone App vs Android TV App Stage */}
-        <section className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#16161C] via-[#101014] to-[#0B0B0E] px-6 py-10 sm:px-10 sm:py-12">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 right-0 h-80 w-[520px] rounded-full bg-[#E50914]/15 blur-3xl"
-          />
-
-          <div className="relative grid items-center gap-10 lg:grid-cols-12">
-            {/* Left Copy Column */}
-            <div className="lg:col-span-6 space-y-5">
-              {/* App Edition Switcher */}
-              <div
-                role="group"
-                aria-label="Choose MovieStream BD Phone App or Android TV App"
-                className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-[#09090B]/90 p-1"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEdition('mobile');
-                    setLightboxIndex(null);
-                  }}
-                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    edition === 'mobile'
-                      ? 'bg-[#E50914] text-white'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  <Smartphone className="h-4 w-4" aria-hidden="true" />
-                  <span>Phone App</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEdition('tv');
-                    setLightboxIndex(null);
-                  }}
-                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    edition === 'tv'
-                      ? 'bg-[#E50914] text-white'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  <Tv className="h-4 w-4" aria-hidden="true" />
-                  <span>Android TV App</span>
-                </button>
+            <div className="flex flex-col items-start">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/[0.16] bg-[#121319] px-3.5 py-1.5 text-[0.78rem] font-semibold text-zinc-200">
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rounded-full bg-[#22c55e]"
+                />
+                <span>
+                  {t.status_base} · {latestMobileRelease.tag}
+                </span>
               </div>
 
-              {edition === 'tv' ? (
-                <>
-                  <h1 className="font-display text-[clamp(2.2rem,4.1vw,3.5rem)] font-extrabold tracking-tight text-white leading-[1.06] text-balance">
-                    Big screen cinema.
-                    <br />
-                    <span className="text-[#E50914]">Built for your TV.</span>
-                  </h1>
+              <h1 className="mb-4 font-display text-[clamp(2.15rem,6.2vw,3.55rem)] font-extrabold leading-[1.08] tracking-[-0.035em] text-white text-balance">
+                {t.hero_title_top}
+                <br />
+                <span className="text-[#ff293b]">{t.hero_title_accent}</span>
+              </h1>
 
-                  <p className="max-w-xl text-base sm:text-lg text-zinc-300 leading-relaxed">
-                    Dedicated Android TV &amp; Google TV app with D-Pad remote
-                    navigation, 1080p &amp; 4K playback, Bangla Natok, Chorki,
-                    Hoichoi, K-Drama, and Live Football.
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    {portalConfig.downloadsPaused ? (
-                      <span className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-6 py-3.5 text-sm font-semibold text-amber-200 min-h-[46px]">
-                        <PauseCircle className="h-4 w-4" aria-hidden="true" />
-                        <span>Downloads Temporarily Paused</span>
-                      </span>
-                    ) : (
-                      <a
-                        href={activeLatestApk.latestUrl}
-                        download={activeLatestFilename}
-                        onClick={() =>
-                          handleTrackDownload(activeLatestApk.trackTag, 'hero')
-                        }
-                        className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#E50914] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[46px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                      >
-                        <Download className="h-4 w-4" aria-hidden="true" />
-                        <span>Download TV APK</span>
-                      </a>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyHeroTvLink()}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3.5 text-sm font-semibold text-zinc-200 transition-colors hover:border-white/30 hover:text-white min-h-[46px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                    >
-                      {copiedHeroTvLink ? (
-                        <>
-                          <Check
-                            className="h-4 w-4 text-emerald-400"
-                            aria-hidden="true"
-                          />
-                          <span>TV Link Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-4 w-4" aria-hidden="true" />
-                          <span>Copy TV Link</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-
-                  <p className="text-xs sm:text-sm font-medium text-zinc-400 tabular-nums">
-                    <span className="font-mono text-zinc-200">
-                      {activeLatestSize}
-                    </span>
-                    <span aria-hidden="true" className="mx-2 text-zinc-600">
-                      ·
-                    </span>
-                    <span className="font-mono text-zinc-200">
-                      TV {activeLatestRelease.tag}
-                    </span>
-                    <span aria-hidden="true" className="mx-2 text-zinc-600">
-                      ·
-                    </span>
-                    <span>
-                      {activeLatestApk.isDedicatedTv
-                        ? 'Dedicated Android TV Build'
-                        : 'Android TV 7.0+ (Sideload Ready)'}
-                    </span>
-                  </p>
-                </>
-              ) : (
-                <>
-                  <h1 className="font-display text-[clamp(2.2rem,4.1vw,3.5rem)] font-extrabold tracking-tight text-white leading-[1.06] text-balance">
-                    No ads. No subscription.
-                    <br />
-                    <span className="text-[#E50914]">Just press play.</span>
-                  </h1>
-
-                  <p className="max-w-xl text-base sm:text-lg text-zinc-300 leading-relaxed">
-                    Lightweight MovieStream BD mobile app for Android phones &amp;
-                    tablets — watch HD movies, Bangla natok, Chorki, Hoichoi,
-                    K-Drama, anime &amp; Live Sports offline or online.
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    {portalConfig.downloadsPaused ? (
-                      <span className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-6 py-3.5 text-sm font-semibold text-amber-200 min-h-[46px]">
-                        <PauseCircle className="h-4 w-4" aria-hidden="true" />
-                        <span>Downloads Temporarily Paused</span>
-                      </span>
-                    ) : (
-                      <a
-                        href={activeLatestApk.latestUrl}
-                        download={activeLatestFilename}
-                        onClick={() =>
-                          handleTrackDownload(activeLatestApk.trackTag, 'hero')
-                        }
-                        className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#E50914] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[46px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                      >
-                        <Download className="h-4 w-4" aria-hidden="true" />
-                        <span>Download Phone APK</span>
-                      </a>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEdition('tv');
-                        setLightboxIndex(null);
-                      }}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3.5 text-sm font-semibold text-zinc-200 transition-colors hover:border-white/30 hover:text-white min-h-[46px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                    >
-                      <Tv className="h-4 w-4" aria-hidden="true" />
-                      <span>Need Android TV App?</span>
-                    </button>
-                  </div>
-
-                  <p className="text-xs sm:text-sm font-medium text-zinc-400 tabular-nums">
-                    <span className="font-mono text-zinc-200">
-                      {activeLatestSize}
-                    </span>
-                    <span aria-hidden="true" className="mx-2 text-zinc-600">
-                      ·
-                    </span>
-                    <span className="font-mono text-zinc-200">
-                      Phone {activeLatestRelease.tag}
-                    </span>
-                    <span aria-hidden="true" className="mx-2 text-zinc-600">
-                      ·
-                    </span>
-                    <span>Android 7.0+ Phones &amp; Tablets</span>
-                  </p>
-                </>
-              )}
-            </div>
-
-            {/* Right Column: Dedicated Device Stage (Phone OR Android TV) */}
-            <div className="lg:col-span-6 flex items-center justify-center">
-              {edition === 'tv' ? (
-                <button
-                  type="button"
-                  onClick={() => setLightboxIndex(0)}
-                  aria-label="Inspect MovieStream BD Android TV app preview"
-                  className="group w-full overflow-hidden rounded-xl border border-white/15 bg-[#09090B] shadow-[0_24px_70px_rgba(0,0,0,0.75)] transition-transform duration-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914]"
-                >
-                  <div className="aspect-video w-full overflow-hidden bg-[#09090B]">
-                    <img
-                      src={TV_HOME_PREVIEW_IMAGE}
-                      alt="MovieStream BD on Android TV"
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                    />
-                  </div>
-                  <div className="flex items-center justify-center border-t border-white/10 bg-[#111115] py-2">
-                    <span className="h-1 w-12 rounded-full bg-white/20" />
-                  </div>
-                </button>
-              ) : (
-                <div className="flex items-end justify-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() => setLightboxIndex(0)}
-                    aria-label="Inspect MovieStream BD phone home preview"
-                    className="group w-[195px] sm:w-[220px] rounded-[28px] border border-white/20 bg-gradient-to-b from-[#23232C] to-[#0B0B0E] p-2 shadow-[0_24px_65px_rgba(0,0,0,0.8)] transition-transform duration-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914]"
-                  >
-                    <div className="mx-auto mb-1.5 h-1 w-10 rounded-full bg-white/15" />
-                    <div className="aspect-[9/19.5] w-full overflow-hidden rounded-[20px] border border-white/10 bg-[#09090B]">
-                      <img
-                        src={PREVIEW_SLIDES[0].image}
-                        alt="MovieStream BD Phone home screen"
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover object-top"
-                      />
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setLightboxIndex(1)}
-                    aria-label="Inspect MovieStream BD phone trending preview"
-                    className="hidden sm:block group w-[155px] rounded-[24px] border border-white/15 bg-gradient-to-b from-[#1D1D25] to-[#0B0B0E] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.75)] transition-transform duration-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914]"
-                  >
-                    <div className="mx-auto mb-1 h-1 w-8 rounded-full bg-white/15" />
-                    <div className="aspect-[9/19.5] w-full overflow-hidden rounded-[16px] border border-white/10 bg-[#09090B]">
-                      <img
-                        src={PREVIEW_SLIDES[1].image}
-                        alt="MovieStream BD Phone trending screen"
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover object-top"
-                      />
-                    </div>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Two Separate Apps — Phone App & Android TV App Cards */}
-        <PlatformDownloadSection
-          mobileRelease={latestMobileRelease}
-          tvRelease={latestTvRelease}
-          activeEdition={edition}
-          downloadsPaused={portalConfig.downloadsPaused}
-          onSelectEdition={(target) => {
-            setEdition(target);
-            setLightboxIndex(null);
-          }}
-          onDownload={(trackTag, targetEdition) => {
-            setEdition(targetEdition);
-            handleTrackDownload(trackTag, 'hero');
-          }}
-        />
-
-        {/* Separate Phone vs Android TV Previews */}
-        <ScreenshotShowcase
-          edition={edition}
-          onChangeEdition={(next) => {
-            setEdition(next);
-            setLightboxIndex(null);
-          }}
-          mobileSlides={PREVIEW_SLIDES}
-          tvSlides={TV_PREVIEW_SLIDES}
-          onSelectSlide={(index) => setLightboxIndex(index)}
-        />
-
-        {/* Community Ratings & App Reviews */}
-        <AppReviewsSection
-          reviews={reviews}
-          summary={reviewSummary}
-          mobileReleases={mobileReleases}
-          tvReleases={tvReleases}
-          edition={edition}
-          helpfulVotedIds={helpfulVotedIds}
-          isLoading={isLoadingReviews}
-          syncError={reviewsSyncError}
-          onSubmitReview={handleSubmitReview}
-          onMarkHelpful={handleMarkHelpful}
-          onRefresh={() => void refreshReviews()}
-        />
-
-        {/* Separate Phone & TV App Details, SHA-256 & Release History */}
-        <ReleaseDetails
-          mobileReleases={mobileReleases}
-          tvReleases={tvReleases}
-          selectedMobileTag={selectedMobileTag}
-          onSelectMobileTag={setSelectedMobileTag}
-          selectedTvTag={selectedTvTag}
-          onSelectTvTag={setSelectedTvTag}
-          edition={edition}
-          onChangeEdition={(next) => {
-            setEdition(next);
-            setLightboxIndex(null);
-          }}
-          isLiveSynced={isLiveSynced}
-          isSyncing={isSyncingReleases}
-          onSyncReleases={() => void syncReleases(true)}
-          releaseStatsMap={releaseStatsMap}
-          onDownloadRelease={(trackTag) =>
-            handleTrackDownload(trackTag, 'release_details')
-          }
-        />
-
-        {/* Why MovieStream BD — Adapts to Phone App vs Android TV App */}
-        <section id="features" className="scroll-mt-20 space-y-5">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                {edition === 'tv'
-                  ? 'Why MovieStream BD TV?'
-                  : 'Why MovieStream BD Phone?'}
-              </h2>
-              <p className="mt-1 text-sm text-zinc-400">
-                {edition === 'tv'
-                  ? 'Engineered for Smart TVs, Google TV, and D-Pad remote streaming'
-                  : 'Built for fast mobile streaming, offline saves, and zero clutter'}
+              <p className="mb-6 max-w-[520px] text-[0.98rem] leading-[1.62] text-zinc-400">
+                {t.hero_sub}
               </p>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-            {activeFeatures.map((item) => (
-              <article
-                key={`${edition}-${item.index}`}
-                className={`${item.span} rounded-2xl border border-white/10 bg-[#121216] p-6`}
+              <div
+                ref={heroActionRef}
+                id="heroActionBlock"
+                className="mb-4 flex w-full max-w-[470px] flex-col gap-2.5"
               >
-                <div className="font-mono text-xs font-medium text-zinc-500 tabular-nums">
-                  {item.index}.
-                </div>
-                <h3 className="mt-2 font-display text-lg font-bold text-white">
-                  {item.title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-                  {item.description}
-                </p>
-              </article>
-            ))}
-          </div>
-        </section>
+                {portalConfig.downloadsPaused ? (
+                  <span className="inline-flex w-full items-center justify-center gap-2 rounded-[16px] border border-amber-500/30 bg-amber-500/10 px-4.5 py-4 text-sm font-bold text-amber-200">
+                    <PauseCircle className="h-4 w-4" aria-hidden="true" />
+                    <span>{t.downloads_paused}</span>
+                  </span>
+                ) : (
+                  <a
+                    href={autoLatestMobileHref}
+                    download={isDynamicMobileHref ? undefined : mobileFilename}
+                    onClick={() => {
+                      handleTrackDownload(latestMobileApk.trackTag, 'hero');
+                      void syncReleases(true);
+                    }}
+                    className="flex w-full items-center justify-between gap-3.5 rounded-[16px] border border-[#ffa0a8]/35 bg-gradient-to-br from-[#ff293b] via-[#e50914] to-[#b80610] px-[18px] py-[15px] text-white shadow-[0_10px_26px_-10px_rgba(229,9,20,0.65)] transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:scale-[0.985]"
+                  >
+                    <span className="flex min-w-0 items-center gap-3.5">
+                      <span
+                        aria-hidden="true"
+                        className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-[11px] bg-black/25"
+                      >
+                        <svg
+                          width="22"
+                          height="22"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                        >
+                          <path d="M6 18c0 .55.45 1 1 1h1v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h2v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h1c.55 0 1-.45 1-1V8H6v10zM3.5 8C2.67 8 2 8.67 2 9.5v7c0 .83.67 1.5 1.5 1.5S5 17.33 5 16.5v-7C5 8.67 4.33 8 3.5 8zm17 0c-.83 0-1.5.67-1.5 1.5v7c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5zm-4.97-5.84l1.3-1.3c.2-.2.2-.51 0-.71-.2-.2-.51-.2-.71 0l-1.48 1.48C13.85 1.23 12.95 1 12 1c-.96 0-1.86.23-2.66.63L7.85.15c-.2-.2-.51-.2-.71 0-.2.2-.2.51 0 .71l1.31 1.31C6.97 3.26 6 5.01 6 7h12c0-1.99-.97-3.75-2.47-4.84zM10 5H9V4h1v1zm5 0h-1V4h1v1z" />
+                        </svg>
+                      </span>
+                      <span>
+                        <span className="block text-[0.73rem] font-semibold leading-tight text-white/85">
+                          {t.dl_for}
+                        </span>
+                        <span className="block text-[1.08rem] font-extrabold leading-tight tracking-[-0.01em] text-white">
+                          {t.android_label}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap rounded-full border border-white/[0.18] bg-black/30 px-2.5 py-1 font-mono text-[0.72rem] font-bold text-white tabular-nums">
+                      {mobileSize}
+                    </span>
+                  </a>
+                )}
 
-        {/* Bilingual Install Guide */}
-        <section
-          id="install"
-          className="scroll-mt-20 rounded-2xl border border-white/10 bg-[#121216] p-6 sm:p-8"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-white/10">
-            <div>
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
-                {edition === 'tv'
-                  ? 'How to Install on Android TV'
-                  : 'How to Install on Phone'}
-              </h2>
-              <span className="mt-0.5 block text-sm font-medium text-zinc-400">
-                {edition === 'tv'
-                  ? 'টিভিতে ইনস্টল করার নিয়ম'
-                  : 'ফোনে ইনস্টল করার নিয়ম'}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <a
+                    href={autoLatestTvHref}
+                    download={isDynamicTvHref ? undefined : tvFilename}
+                    onClick={() => {
+                      setEdition('tv');
+                      handleTrackDownload(latestTvApk.trackTag, 'hero');
+                      void syncReleases(true);
+                    }}
+                    className="flex items-center gap-2.5 rounded-[12px] border border-white/[0.16] bg-[#121319] px-3.5 py-3 text-white transition-colors hover:border-white/[0.28] hover:bg-[#181a22]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-[#181a22] text-[#38bdf8]"
+                    >
+                      <Tv className="h-[18px] w-[18px]" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[0.86rem] font-bold leading-tight">
+                        {t.tv_label}
+                      </span>
+                      <span className="mt-0.5 block font-mono text-[0.71rem] leading-tight text-zinc-400 tabular-nums">
+                        {t.tv_sub} · {tvSize}
+                      </span>
+                    </span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyTvLink()}
+                    className="flex items-center gap-2.5 rounded-[12px] border border-white/[0.16] bg-[#121319] px-3.5 py-3 text-left text-white transition-colors hover:border-white/[0.28] hover:bg-[#181a22]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-[#181a22] text-[#818cf8]"
+                    >
+                      <Copy className="h-[17px] w-[17px]" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[0.86rem] font-bold leading-tight">
+                        {t.copy_tv_short}
+                      </span>
+                      <span className="mt-0.5 block truncate text-[0.71rem] leading-tight text-zinc-400">
+                        {t.copy_tv_meta}
+                      </span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.8rem] text-zinc-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck
+                    className="h-[15px] w-[15px] shrink-0 text-[#22c55e]"
+                    aria-hidden="true"
+                  />
+                  <span>{t.official_safe}</span>
+                </span>
+                <span className="font-mono tabular-nums">
+                  {mobileSize} · Android 7.0+
+                </span>
+                <a
+                  href="#guide"
+                  className="border-b border-white/35 font-bold text-white transition-colors hover:border-[#ff293b] hover:text-[#ff293b]"
+                >
+                  {t.how_to_install}
+                </a>
+              </div>
+            </div>
+
+            {/* Interactive Live App Preview Phone */}
+            <div className="flex flex-col items-center gap-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setEdition('mobile');
+                  setLightboxIndex(heroSlideIdx);
+                }}
+                aria-label="Zoom MovieStream BD preview"
+                className="relative w-[min(268px,74vw)] rounded-[32px] border border-white/[0.14] bg-gradient-to-br from-[#2d2f3a] via-[#14151c] to-[#3d121a] p-2 shadow-[0_24px_48px_-18px_rgba(0,0,0,0.9)] transition-transform duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
+              >
+                <div className="relative aspect-[540/1158] w-full overflow-hidden rounded-[24px] bg-[#050507]">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-2 left-1/2 z-[2] h-3 w-12 -translate-x-1/2 rounded-full border border-white/[0.08] bg-[#040406]"
+                  />
+                  <img
+                    src={currentHeroSlide.image}
+                    alt={`${currentHeroSlide.title} — ${currentHeroSlide.subtitle}`}
+                    referrerPolicy="no-referrer"
+                    className="block h-full w-full object-cover object-top"
+                  />
+                </div>
+              </button>
+
+              <div
+                role="tablist"
+                aria-label="Switch preview screen"
+                className="flex max-w-[340px] flex-wrap justify-center gap-1.5"
+              >
+                {PREVIEW_SLIDES.map((slide, idx) => (
+                  <button
+                    key={slide.id}
+                    type="button"
+                    onClick={() => setHeroSlideIdx(idx)}
+                    className={`rounded-full border px-3 py-1.5 text-[0.72rem] font-bold transition-colors ${
+                      heroSlideIdx === idx
+                        ? 'border-[#ff293b]/40 bg-[#e50914]/[0.14] text-[#ff808b]'
+                        : 'border-white/[0.085] bg-[#121319] text-zinc-400 hover:border-white/[0.16] hover:text-white'
+                    }`}
+                  >
+                    {t.stage_labels[idx] || slide.kicker}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* METRICS STRIP */}
+          <section
+            aria-label="MovieStream BD highlights"
+            className="mb-14 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+          >
+            <div className="flex flex-col gap-0.5 rounded-[16px] border border-white/[0.085] bg-[#121319] px-3.5 py-4">
+              <span className="text-[1.35rem] font-extrabold tracking-[-0.03em] text-white">
+                {t.stat_uhd_val}
+              </span>
+              <span className="text-[0.78rem] font-semibold text-zinc-400">
+                {t.stat_uhd}
               </span>
             </div>
 
-            <div
-              role="group"
-              aria-label="Select install guide device"
-              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#09090B] p-1"
-            >
-              <button
-                type="button"
-                onClick={() => setEdition('mobile')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  edition === 'mobile'
-                    ? 'bg-white/15 text-white'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Phone App</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setEdition('tv')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  edition === 'tv'
-                    ? 'bg-[#E50914] text-white'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                <Tv className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Android TV App</span>
-              </button>
+            <div className="flex flex-col gap-0.5 rounded-[16px] border border-white/[0.085] bg-[#121319] px-3.5 py-4">
+              <span className="text-[1.35rem] font-extrabold tracking-[-0.03em] text-white">
+                {t.stat_sports_val}
+              </span>
+              <span className="text-[0.78rem] font-semibold text-zinc-400">
+                {t.stat_sports}
+              </span>
             </div>
-          </div>
 
-          <div className="divide-y divide-white/10">
-            {(edition === 'tv' ? TV_INSTALL_STEPS : INSTALL_STEPS).map(
-              (item) => (
-                <div
-                  key={`${edition}-${item.step}`}
-                  className="flex items-start gap-4 py-5 first:pt-5 last:pb-0"
-                >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/5 font-mono text-sm font-bold text-white tabular-nums">
-                    {item.step}
-                  </div>
-                  <div className="space-y-1">
-                    <h3 className="font-display text-base font-bold text-white">
-                      {item.title}
-                    </h3>
-                    <p className="text-sm text-zinc-300 leading-relaxed">
-                      {edition === 'mobile' && item.step === '1'
-                        ? `Tap Download Phone APK above. The universal phone build is ${formatMegabytes(latestMobileApk.sizeBytes)} and downloads in a few seconds.`
-                        : item.description}
-                    </p>
-                    <p className="text-xs text-zinc-400">{item.bangla}</p>
-                  </div>
-                </div>
-              )
-            )}
-          </div>
-        </section>
-      </main>
+            <div className="flex flex-col gap-0.5 rounded-[16px] border border-white/[0.085] bg-[#121319] px-3.5 py-4">
+              <span className="text-[1.35rem] font-extrabold tracking-[-0.03em] text-white">
+                {t.stat_vault_val}
+              </span>
+              <span className="text-[0.78rem] font-semibold text-zinc-400">
+                {t.stat_vault}
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-0.5 rounded-[16px] border border-white/[0.085] bg-[#121319] px-3.5 py-4">
+              <span className="text-[1.35rem] font-extrabold tracking-[-0.03em] text-[#ff293b]">
+                {t.stat_free_val}
+              </span>
+              <span className="text-[0.78rem] font-semibold text-zinc-400">
+                {t.stat_free}
+              </span>
+            </div>
+          </section>
+
+          {/* MOTION PROMO REEL + PROMO ARTWORK KIT */}
+          <MotionPromoSection lang={lang} downloadHref="#download" />
+
+          {/* APP SCREENSHOTS TOUR */}
+          <ScreenshotShowcase
+            lang={lang}
+            edition={edition}
+            onChangeEdition={(next) => {
+              setEdition(next);
+              setLightboxIndex(null);
+            }}
+            mobileSlides={PREVIEW_SLIDES}
+            tvSlides={TV_PREVIEW_SLIDES}
+            onSelectSlide={(index) => setLightboxIndex(index)}
+          />
+
+          {/* ALL FEATURES — BENTO GRID WITH CATEGORY FILTERS */}
+          <FeaturesBentoSection lang={lang} />
+
+          {/* CHOOSE YOUR PLATFORM — DOWNLOAD CARDS */}
+          <PlatformDownloadSection
+            lang={lang}
+            mobileRelease={latestMobileRelease}
+            tvRelease={latestTvRelease}
+            mobileDownloadHref={autoLatestMobileHref}
+            tvDownloadHref={autoLatestTvHref}
+            downloadsPaused={portalConfig.downloadsPaused}
+            onSelectEdition={(target) => {
+              setEdition(target);
+              setLightboxIndex(null);
+            }}
+            onDownload={(trackTag, targetEdition) => {
+              setEdition(targetEdition);
+              handleTrackDownload(trackTag, 'hero');
+              void syncReleases(true);
+            }}
+            onCopyTvLink={() => void handleCopyTvLink()}
+          />
+
+          {/* RELEASE HISTORY & VERIFICATION */}
+          <ReleaseDetails
+            mobileReleases={mobileReleases}
+            tvReleases={tvReleases}
+            selectedMobileTag={selectedMobileTag}
+            onSelectMobileTag={setSelectedMobileTag}
+            selectedTvTag={selectedTvTag}
+            onSelectTvTag={setSelectedTvTag}
+            edition={edition}
+            onChangeEdition={(next) => {
+              setEdition(next);
+              setLightboxIndex(null);
+            }}
+            isLiveSynced={isLiveSynced}
+            isSyncing={isSyncingReleases}
+            onSyncReleases={() => void syncReleases(true)}
+            releaseStatsMap={releaseStatsMap}
+            onDownloadRelease={(trackTag) =>
+              handleTrackDownload(trackTag, 'release_details')
+            }
+          />
+
+          {/* INSTALL GUIDE */}
+          <InstallGuideSection lang={lang} edition={edition} />
+
+          {/* COMMUNITY RATINGS & REVIEWS */}
+          <AppReviewsSection
+            reviews={reviews}
+            summary={reviewSummary}
+            mobileReleases={mobileReleases}
+            tvReleases={tvReleases}
+            edition={edition}
+            helpfulVotedIds={helpfulVotedIds}
+            isLoading={isLoadingReviews}
+            syncError={reviewsSyncError}
+            onSubmitReview={handleSubmitReview}
+            onMarkHelpful={handleMarkHelpful}
+            onRefresh={() => void refreshReviews()}
+          />
+
+          {/* FAQ */}
+          <FaqSection lang={lang} />
+
+          {/* FOOTER */}
+          <footer className="flex flex-col items-center justify-between gap-2.5 border-t border-white/[0.085] pt-7 pb-[92px] text-center text-[0.8rem] text-zinc-500 md:flex-row md:py-9 md:text-left">
+            <div
+              onClick={handleFooterSecretTap}
+              className="inline-flex select-none cursor-default items-center gap-2"
+            >
+              <MovieStreamLogoMark size={20} className="shrink-0" />
+              <span>
+                &copy; {new Date().getFullYear()} MovieStream BD &bull;{' '}
+                <span>{t.footer_note}</span>
+              </span>
+            </div>
+            <a
+              href={GITHUB_RELEASES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-zinc-400 transition-colors hover:text-white"
+            >
+              {t.all_releases}
+            </a>
+          </footer>
+        </main>
       )}
 
-      <footer className="border-t border-white/10 py-8 text-center text-xs text-zinc-500">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <span
-            onClick={handleFooterSecretTap}
-            className="select-none cursor-default"
+      {/* Mobile Sticky Quick-Download Bar */}
+      {!isAdminOpen && !portalConfig.downloadsPaused ? (
+        <div
+          className={`fixed bottom-3 left-3.5 right-3.5 z-[45] flex items-center justify-between gap-3 rounded-[16px] border border-white/[0.16] bg-[#13141b] py-2.5 pr-3 pl-3.5 shadow-[0_12px_30px_rgba(0,0,0,0.72)] transition-all duration-200 md:hidden ${
+            stickyVisible
+              ? 'translate-y-0 opacity-100 pointer-events-auto'
+              : 'translate-y-[120%] opacity-0 pointer-events-none'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <MovieStreamLogoMark size={32} className="shrink-0" />
+            <div className="min-w-0">
+              <div className="truncate text-[0.86rem] font-extrabold leading-tight text-white">
+                MovieStream<span className="text-[#ff293b]">BD</span>
+              </div>
+              <div className="truncate text-[0.72rem] text-zinc-400">
+                {t.sticky_sub} · {activeLatestRelease.tag}
+              </div>
+            </div>
+          </div>
+          <a
+            href={autoLatestActiveHref}
+            download={isDynamicActiveHref ? undefined : activeLatestFilename}
+            onClick={() => {
+              handleTrackDownload(activeLatestApk.trackTag, 'navbar');
+              void syncReleases(true);
+            }}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-[11px] bg-[#e50914] px-3.5 py-2 text-[0.82rem] font-extrabold text-white whitespace-nowrap"
           >
-            MovieStream BD Official · Separate Phone &amp; Android TV Releases
-          </span>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            <span>{t.sticky_dl}</span>
+          </a>
         </div>
-      </footer>
+      ) : null}
+
+      {/* Toast */}
+      <div
+        role="status"
+        aria-live="polite"
+        className={`fixed bottom-[84px] left-1/2 z-[95] max-w-[calc(100vw-28px)] -translate-x-1/2 truncate rounded-[12px] border border-white/[0.16] bg-[#181a22] px-4.5 py-2.5 text-[0.83rem] font-bold text-white transition-all duration-200 ${
+          toastVisible
+            ? 'translate-y-0 opacity-100'
+            : 'translate-y-3.5 opacity-0 pointer-events-none'
+        }`}
+      >
+        {toastMsg}
+      </div>
 
       <LightboxModal
         slides={activeLightboxSlides}

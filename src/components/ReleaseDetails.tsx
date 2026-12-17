@@ -91,16 +91,24 @@ export function ReleaseDetails({
   };
 
   return (
-    <section id="releases" className="scroll-mt-20 grid gap-6 lg:grid-cols-12 items-start">
+    <section id="releases" className="scroll-mt-[72px] pt-2 pb-14">
+      <div className="mb-5 flex flex-col gap-2">
+        <div className="cn-kicker">RELEASES &amp; VERIFICATION</div>
+        <h2 className="font-display text-[clamp(1.55rem,4.5vw,2.15rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
+          Release History &amp; Build Details
+        </h2>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-12 items-start">
       {/* App Details & Security Verification */}
-      <div className="lg:col-span-7 rounded-2xl border border-white/10 bg-[#121216] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
+      <div className="lg:col-span-7 rounded-[22px] border border-white/[0.085] bg-[#121319] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.085]">
           <div>
-            <h2 className="font-display text-xl font-bold text-white">
+            <h3 className="font-display text-xl font-bold text-white">
               {edition === 'tv'
                 ? 'Android TV App Details'
                 : 'Phone App Details'}
-            </h2>
+            </h3>
             <p className="text-xs text-zinc-400 mt-0.5">
               {edition === 'tv'
                 ? 'Separate Android TV APK release & verification'
@@ -237,8 +245,8 @@ export function ReleaseDetails({
       </div>
 
       {/* Separate Release History Switcher */}
-      <div className="lg:col-span-5 rounded-2xl border border-white/10 bg-[#121216] p-6">
-        <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/10">
+      <div className="lg:col-span-5 rounded-[22px] border border-white/[0.085] bg-[#121319] p-6">
+        <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/[0.085]">
           <div>
             <h3 className="font-display text-lg font-bold text-white">
               {edition === 'tv' ? 'TV Release History' : 'Phone Release History'}
@@ -259,7 +267,7 @@ export function ReleaseDetails({
               onClick={onSyncReleases}
               disabled={isSyncing}
               aria-label="Sync releases from GitHub"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`}
@@ -281,10 +289,10 @@ export function ReleaseDetails({
                 key={`${edition}-${rel.tag}`}
                 type="button"
                 onClick={() => handleSelectTag(rel.tag)}
-                className={`w-full rounded-xl border p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914] ${
+                className={`w-full rounded-[14px] border p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914] ${
                   isSelected
-                    ? 'border-[#E50914]/60 bg-[#E50914]/10'
-                    : 'border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.04]'
+                    ? 'border-[#ff293b]/45 bg-[#e50914]/10'
+                    : 'border-white/[0.085] bg-[#181a22]/60 hover:border-white/20 hover:bg-[#181a22]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -312,6 +320,7 @@ export function ReleaseDetails({
             );
           })}
         </div>
+      </div>
       </div>
     </section>
   );

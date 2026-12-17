@@ -52,11 +52,12 @@ export type TvReleaseSource =
 
 const GITHUB_REPO = 'shehabkabir394-collab/moviestreambd-releases';
 const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=12`;
+const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 const GITHUB_RELEASES_ATOM = `https://github.com/${GITHUB_REPO}/releases.atom`;
 const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 const LATEST_DIRECT_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/MovieStreamBD-latest.apk`;
 
-const CACHE_TTL_MS = 60 * 1000;
+const CACHE_TTL_MS = 15 * 1000;
 let cachedReleases: ServerAppRelease[] | null = null;
 let cachedTvReleases: ServerAppRelease[] | null = null;
 let cachedAt = 0;
@@ -126,14 +127,34 @@ function isTvOnlyRelease(item: GitHubReleaseResponse): boolean {
   return false;
 }
 
+function compareSemverTagsDesc(aTag?: string, bTag?: string): number {
+  const parse = (tag?: string): [number, number, number] | null => {
+    if (!tag) return null;
+    const m = tag.match(/(\d+)\.(\d+)\.(\d+)/);
+    if (!m) return null;
+    return [Number(m[1]), Number(m[2]), Number(m[3])];
+  };
+  const a = parse(aTag);
+  const b = parse(bTag);
+  if (!a || !b) return 0;
+  for (let i = 0; i < 3; i += 1) {
+    if (b[i] !== a[i]) return b[i] - a[i];
+  }
+  return 0;
+}
+
+function sortReleasesNewestFirst(a: GitHubReleaseResponse, b: GitHubReleaseResponse): number {
+  const dateDiff =
+    (Date.parse(b.published_at || '') || 0) -
+    (Date.parse(a.published_at || '') || 0);
+  if (dateDiff !== 0) return dateDiff;
+  return compareSemverTagsDesc(a.tag_name, b.tag_name);
+}
+
 function mapGitHubPhoneReleases(data: GitHubReleaseResponse[]): ServerAppRelease[] {
   return data
     .filter((item) => !item.draft && Boolean(item.tag_name) && !isTvOnlyRelease(item))
-    .sort(
-      (a, b) =>
-        (Date.parse(b.published_at || '') || 0) -
-        (Date.parse(a.published_at || '') || 0)
-    )
+    .sort(sortReleasesNewestFirst)
     .slice(0, 8)
     .map((item) => {
       const tag = item.tag_name ?? 'v1.0.0';
@@ -186,11 +207,7 @@ function mapGitHubPhoneReleases(data: GitHubReleaseResponse[]): ServerAppRelease
 function mapMainRepoTvReleases(data: GitHubReleaseResponse[]): ServerAppRelease[] {
   return data
     .filter((item) => !item.draft && Boolean(item.tag_name))
-    .sort(
-      (a, b) =>
-        (Date.parse(b.published_at || '') || 0) -
-        (Date.parse(a.published_at || '') || 0)
-    )
+    .sort(sortReleasesNewestFirst)
     .flatMap((item) => {
       const tag = item.tag_name ?? 'v1.0.0';
       const assets = Array.isArray(item.assets) ? item.assets : [];
@@ -496,32 +513,56 @@ async function fetchLatestReleases(force = false): Promise<{
   }
 
   try {
-    const apiRes = await fetch(GITHUB_RELEASES_API, {
-      headers,
-      signal: AbortSignal.timeout(8000),
-    });
+    const [apiRes, latestRes] = await Promise.all([
+      fetch(GITHUB_RELEASES_API, {
+        headers,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(8000),
+      }),
+      fetch(GITHUB_LATEST_RELEASE_API, {
+        headers,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(6000),
+      }).catch(() => null),
+    ]);
     if (apiRes.ok) {
       const json = (await apiRes.json()) as GitHubReleaseResponse[];
-      if (Array.isArray(json) && json.length > 0) {
-        const phoneReleases = mapGitHubPhoneReleases(json);
-        const mainRepoTvReleases = mapMainRepoTvReleases(json);
-        if (phoneReleases.length > 0) {
-          const { tvReleases, tvSource } = await buildTvReleases(
-            phoneReleases,
-            mainRepoTvReleases,
-            headers
-          );
-          cachedReleases = phoneReleases;
-          cachedTvReleases = tvReleases;
-          cachedAt = now;
-          cachedSource = 'github-api';
-          cachedTvSource = tvSource;
-          return {
-            releases: phoneReleases,
-            tvReleases,
-            source: 'github-api',
-            tvSource,
-          };
+      if (Array.isArray(json)) {
+        if (latestRes && latestRes.ok) {
+          try {
+            const latestItem = (await latestRes.json()) as GitHubReleaseResponse;
+            if (
+              latestItem?.tag_name &&
+              !latestItem.draft &&
+              !json.some((item) => item.tag_name === latestItem.tag_name)
+            ) {
+              json.unshift(latestItem);
+            }
+          } catch {
+            // Ignore /releases/latest parse error
+          }
+        }
+        if (json.length > 0) {
+          const phoneReleases = mapGitHubPhoneReleases(json);
+          const mainRepoTvReleases = mapMainRepoTvReleases(json);
+          if (phoneReleases.length > 0) {
+            const { tvReleases, tvSource } = await buildTvReleases(
+              phoneReleases,
+              mainRepoTvReleases,
+              headers
+            );
+            cachedReleases = phoneReleases;
+            cachedTvReleases = tvReleases;
+            cachedAt = now;
+            cachedSource = 'github-api';
+            cachedTvSource = tvSource;
+            return {
+              releases: phoneReleases,
+              tvReleases,
+              source: 'github-api',
+              tvSource,
+            };
+          }
         }
       }
     }
@@ -848,7 +889,7 @@ async function startServer() {
     try {
       const { releases, tvReleases, source, tvSource } =
         await fetchLatestReleases(force);
-      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
       res.json({
         ok: true,
         source,
@@ -859,6 +900,38 @@ async function startServer() {
       });
     } catch {
       res.status(502).json({ ok: false, error: 'Failed to sync releases' });
+    }
+  });
+
+  app.get('/api/download/latest', async (req, res) => {
+    const edition = req.query.edition === 'tv' ? 'tv' : 'mobile';
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+
+    if (edition === 'tv' && portalConfigState.tvApkOverrideUrl) {
+      res.redirect(302, portalConfigState.tvApkOverrideUrl);
+      return;
+    }
+
+    try {
+      const { releases, tvReleases } = await fetchLatestReleases(true);
+      const target = edition === 'tv' ? tvReleases[0] ?? releases[0] : releases[0];
+      if (!target) {
+        res.redirect(302, LATEST_DIRECT_APK_URL);
+        return;
+      }
+
+      const targetUrl =
+        target.versionedApkUrl || target.latestApkUrl || LATEST_DIRECT_APK_URL;
+
+      if (targetUrl.startsWith('./api/tv-apk')) {
+        res.redirect(302, targetUrl.replace(/^\./, ''));
+        return;
+      }
+
+      res.redirect(302, targetUrl);
+    } catch {
+      res.redirect(302, LATEST_DIRECT_APK_URL);
     }
   });
 
@@ -876,7 +949,7 @@ async function startServer() {
           ? req.query.tag.trim()
           : 'latest';
 
-      if (!tvPrivateAssetCache.has(requestedTag)) {
+      if (requestedTag === 'latest' || !tvPrivateAssetCache.has(requestedTag)) {
         await fetchLatestReleases(true);
       }
 
@@ -908,6 +981,7 @@ async function startServer() {
       }
 
       const safeFilename = targetAsset.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
       res.setHeader('Content-Type', 'application/vnd.android.package-archive');
       res.setHeader(
         'Content-Disposition',

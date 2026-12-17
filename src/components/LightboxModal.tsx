@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { AppEdition, PreviewSlide } from '../data/releases';
 
@@ -18,6 +18,7 @@ export function LightboxModal({
   onChangeIndex,
 }: LightboxModalProps) {
   const isOpen = activeIndex !== null && slides[activeIndex] !== undefined;
+  const touchStartXRef = useRef<number>(0);
 
   useEffect(() => {
     if (!isOpen || activeIndex === null) return;
@@ -49,33 +50,44 @@ export function LightboxModal({
       aria-modal="true"
       aria-label="App Screenshot Preview"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-4 backdrop-blur-md"
+      onTouchStart={(e) => {
+        touchStartXRef.current = e.touches[0].clientX;
+      }}
+      onTouchEnd={(e) => {
+        const dx = e.changedTouches[0].clientX - touchStartXRef.current;
+        if (Math.abs(dx) > 45) {
+          onChangeIndex(dx < 0 ? nextIndex : prevIndex);
+        }
+      }}
+      className="fixed inset-0 z-[90] flex flex-col items-center justify-center bg-[#050508]/[0.94] px-3.5 py-5"
     >
       <button
         type="button"
         onClick={onClose}
         aria-label="Close preview"
-        className="absolute top-4 right-4 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        className="fixed top-4 right-4 grid h-[42px] w-[42px] place-items-center rounded-[12px] border border-white/[0.16] bg-[#181a22] text-white transition-colors hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
       >
         <X className="h-5 w-5" />
       </button>
 
       <div
         onClick={(event) => event.stopPropagation()}
-        className="flex items-center gap-3 sm:gap-5 max-w-full"
+        className={`flex w-full items-center justify-center gap-3 ${
+          isTv ? 'max-w-[920px]' : 'max-w-[500px]'
+        }`}
       >
         <button
           type="button"
           onClick={() => onChangeIndex(prevIndex)}
           aria-label="Previous preview"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-[12px] border border-white/[0.16] bg-[#121319] text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
 
         {isTv ? (
-          <div className="w-[min(860px,78vw,calc(72vh*16/9))] rounded-2xl border border-white/20 bg-[#121216] p-2.5 shadow-2xl">
-            <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-[#09090B]">
+          <div className="w-[min(800px,76vw)] rounded-[22px] border border-white/[0.16] bg-[#1b1d26] p-2">
+            <div className="relative aspect-video w-full overflow-hidden rounded-[16px] bg-[#050507]">
               <img
                 src={slide.image}
                 alt={`${slide.title} — ${slide.subtitle}`}
@@ -83,21 +95,15 @@ export function LightboxModal({
                 className="h-full w-full object-cover"
               />
             </div>
-            <div className="flex items-center justify-center pt-2 pb-0.5">
-              <span className="h-1 w-12 rounded-full bg-white/20" />
-            </div>
           </div>
         ) : (
-          <div className="w-[min(315px,68vw)] rounded-[32px] border border-white/20 bg-[#121216] p-2.5 shadow-2xl">
-            <div className="mx-auto mb-2 h-1 w-12 rounded-full bg-white/15" />
-            <div className="relative aspect-[9/19.5] max-h-[72vh] w-full overflow-hidden rounded-[22px] bg-[#09090B]">
-              <img
-                src={slide.image}
-                alt={`${slide.title} — ${slide.subtitle}`}
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-contain object-top"
-              />
-            </div>
+          <div className="max-h-[74vh] rounded-[26px] border border-white/[0.16] bg-[#1b1d26] p-[7px]">
+            <img
+              src={slide.image}
+              alt={`${slide.title} — ${slide.subtitle}`}
+              referrerPolicy="no-referrer"
+              className="block max-h-[calc(74vh-14px)] max-w-[min(70vw,326px)] w-auto h-auto rounded-[20px] bg-[#050507]"
+            />
           </div>
         )}
 
@@ -105,19 +111,17 @@ export function LightboxModal({
           type="button"
           onClick={() => onChangeIndex(nextIndex)}
           aria-label="Next preview"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-[12px] border border-white/[0.16] bg-[#121319] text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
       </div>
 
-      <div className="mt-4 text-center">
-        <div className="font-display text-base font-bold text-white">{slide.title}</div>
-        <div className="mt-0.5 text-xs text-zinc-400">
-          {slide.subtitle} ·{' '}
-          <span className="font-mono tabular-nums">
-            {activeIndex + 1} / {slides.length}
-          </span>
+      <div className="mt-3.5 max-w-[360px] text-center">
+        <div className="text-[0.98rem] font-extrabold text-white">{slide.title}</div>
+        <div className="mt-0.5 text-[0.82rem] text-zinc-400">{slide.subtitle}</div>
+        <div className="mt-1.5 font-mono text-[0.72rem] font-bold text-zinc-500 tabular-nums">
+          {activeIndex + 1} / {slides.length}
         </div>
       </div>
     </div>

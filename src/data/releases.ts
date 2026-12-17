@@ -38,6 +38,7 @@ export interface PreviewSlide {
 
 export const GITHUB_REPO = 'shehabkabir394-collab/moviestreambd-releases';
 export const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
+export const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const LATEST_DIRECT_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/MovieStreamBD-latest.apk`;
 
@@ -97,12 +98,38 @@ export const PREVIEW_SLIDES: PreviewSlide[] = [
 // Pre-seeded Phone App releases fetched from shehabkabir394-collab/moviestreambd-releases
 export const SEED_RELEASES: AppRelease[] = [
   {
+    tag: 'v1.0.33',
+    name: 'MovieStream BD v1.0.33',
+    publishedAt: '2026-12-17T10:05:11Z',
+    notes: 'Automated Android APK build #33.',
+    htmlUrl: `https://github.com/${GITHUB_REPO}/releases/tag/v1.0.33`,
+    latestApkUrl: LATEST_DIRECT_APK_URL,
+    versionedApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.33/MovieStreamBD-v1.0.33.apk`,
+    sizeBytes: 2149355,
+    totalDownloads: 60,
+    sha256: 'fb5a4fee5b9a744e8250dc0f9ba6b096e93a3c154dcd16a84172552a455d8532',
+    hasDedicatedTvApk: false,
+  },
+  {
+    tag: 'v1.0.32',
+    name: 'MovieStream BD v1.0.32',
+    publishedAt: '2026-12-15T15:58:58Z',
+    notes: 'Automated Android APK build #32.',
+    htmlUrl: `https://github.com/${GITHUB_REPO}/releases/tag/v1.0.32`,
+    latestApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.32/MovieStreamBD-latest.apk`,
+    versionedApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.32/MovieStreamBD-v1.0.32.apk`,
+    sizeBytes: 2143459,
+    totalDownloads: 281,
+    sha256: '222bcf30a90cdbf6d01e764b62e03d618e76e27672e461a8c895eda6258b39fb',
+    hasDedicatedTvApk: false,
+  },
+  {
     tag: 'v1.0.30',
     name: 'MovieStream BD v1.0.30',
     publishedAt: '2026-12-13T16:03:00Z',
     notes: 'Automated Android Phone APK build #30.',
     htmlUrl: `https://github.com/${GITHUB_REPO}/releases/tag/v1.0.30`,
-    latestApkUrl: LATEST_DIRECT_APK_URL,
+    latestApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.30/MovieStreamBD-latest.apk`,
     versionedApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.30/MovieStreamBD-v1.0.30.apk`,
     sizeBytes: 2108178,
     totalDownloads: 1,
@@ -136,19 +163,6 @@ export const SEED_RELEASES: AppRelease[] = [
     hasDedicatedTvApk: false,
   },
   {
-    tag: 'v1.0.27',
-    name: 'MovieStream BD v1.0.27',
-    publishedAt: '2026-12-13T09:12:37Z',
-    notes: 'Automated Android Phone APK build #27.',
-    htmlUrl: `https://github.com/${GITHUB_REPO}/releases/tag/v1.0.27`,
-    latestApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.27/MovieStreamBD-latest.apk`,
-    versionedApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.27/MovieStreamBD-v1.0.27.apk`,
-    sizeBytes: 2105124,
-    totalDownloads: 1,
-    sha256: 'be1e23df51e350fee28a6c5c577c03d747c48f9c4128382dd718993777e52ba2',
-    hasDedicatedTvApk: false,
-  },
-  {
     tag: 'v1.0.26',
     name: 'MovieStream BD v1.0.26',
     publishedAt: '2026-12-12T14:55:35Z',
@@ -161,34 +175,21 @@ export const SEED_RELEASES: AppRelease[] = [
     sha256: 'ca74c3527b6d1476da8a10d7dea455d6d214ea1e495576feb0d583a7802fd840',
     hasDedicatedTvApk: false,
   },
-  {
-    tag: 'v1.0.22',
-    name: 'MovieStream BD v1.0.22',
-    publishedAt: '2026-12-09T20:17:29Z',
-    notes: 'Automated Android Phone APK build #22.',
-    htmlUrl: `https://github.com/${GITHUB_REPO}/releases/tag/v1.0.22`,
-    latestApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.22/MovieStreamBD-latest.apk`,
-    versionedApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.22/MovieStreamBD-v1.0.22.apk`,
-    sizeBytes: 5390232,
-    totalDownloads: 20,
-    sha256: '72d07110f46e8f3dffe02dfad21ceee27165ebc247cbf159652d4288a59d16dd',
-    hasDedicatedTvApk: false,
-  },
 ];
 
 // Separate Android TV release track (auto-populated from TV_GITHUB_REPO / TV assets when synced)
 export const SEED_TV_RELEASES: AppRelease[] = [
   {
-    tag: 'v1.0.30',
+    tag: 'v1.0.33',
     name: 'MovieStream BD TV',
-    publishedAt: '2026-12-13T16:03:00Z',
+    publishedAt: '2026-12-17T10:05:11Z',
     notes: 'Android TV & TV Box sideload build (auto-updates when TV repository releases are synced).',
-    htmlUrl: `https://github.com/${GITHUB_REPO}/releases/tag/v1.0.30`,
+    htmlUrl: `https://github.com/${GITHUB_REPO}/releases/tag/v1.0.33`,
     latestApkUrl: LATEST_DIRECT_APK_URL,
-    versionedApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.30/MovieStreamBD-v1.0.30.apk`,
-    sizeBytes: 2108178,
+    versionedApkUrl: `https://github.com/${GITHUB_REPO}/releases/download/v1.0.33/MovieStreamBD-v1.0.33.apk`,
+    sizeBytes: 2149355,
     totalDownloads: 0,
-    sha256: '039dbf92dcf87da296f342fd88fad6e5204d94ea3f7f3f59d91de0bb96abf073',
+    sha256: 'fb5a4fee5b9a744e8250dc0f9ba6b096e93a3c154dcd16a84172552a455d8532',
     hasDedicatedTvApk: false,
   },
 ];
@@ -251,8 +252,47 @@ export function getReleaseApkInfo(
   };
 }
 
+export function compareSemverTagsDesc(aTag?: string, bTag?: string): number {
+  const parse = (tag?: string): [number, number, number] | null => {
+    if (!tag) return null;
+    const m = tag.match(/(\d+)\.(\d+)\.(\d+)/);
+    if (!m) return null;
+    return [Number(m[1]), Number(m[2]), Number(m[3])];
+  };
+  const a = parse(aTag);
+  const b = parse(bTag);
+  if (!a || !b) return 0;
+  for (let i = 0; i < 3; i += 1) {
+    if (b[i] !== a[i]) return b[i] - a[i];
+  }
+  return 0;
+}
+
+export function getAutoLatestApkHref(options: {
+  release: AppRelease;
+  edition: AppEdition;
+  hasApiBackend: boolean;
+  isLiveSynced: boolean;
+  tvOverrideUrl?: string;
+}): string {
+  const { release, edition, hasApiBackend, isLiveSynced, tvOverrideUrl } = options;
+  if (edition === 'tv' && tvOverrideUrl) {
+    return tvOverrideUrl;
+  }
+  if (hasApiBackend) {
+    return `./api/download/latest?edition=${edition}`;
+  }
+  const apk = getReleaseApkInfo(release, edition);
+  if (isLiveSynced) {
+    return apk.versionedUrl || apk.latestUrl || LATEST_DIRECT_APK_URL;
+  }
+  return edition === 'tv' && release.hasDedicatedTvApk
+    ? apk.versionedUrl || apk.latestUrl || LATEST_DIRECT_APK_URL
+    : LATEST_DIRECT_APK_URL;
+}
+
 export function formatMegabytes(bytes: number): string {
-  if (!bytes || bytes <= 0) return '2.01 MB';
+  if (!bytes || bytes <= 0) return '2.05 MB';
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 

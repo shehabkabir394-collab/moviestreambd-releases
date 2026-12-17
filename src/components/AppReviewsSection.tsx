@@ -229,16 +229,24 @@ export function AppReviewsSection({
     <section
       id="reviews"
       aria-label="App Reviews and Ratings"
-      className="scroll-mt-20 rounded-2xl border border-white/10 bg-[#121216] p-6 sm:p-8"
+      className="scroll-mt-[72px] pt-2 pb-14"
     >
+      <div className="mb-5 flex flex-col gap-2">
+        <div className="cn-kicker">COMMUNITY FEEDBACK</div>
+        <h2 className="font-display text-[clamp(1.55rem,4.5vw,2.15rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
+          Ratings &amp; Reviews
+        </h2>
+      </div>
+
+      <div className="rounded-[22px] border border-white/[0.085] bg-[#121319] p-6 sm:p-7">
       {/* Section Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 pb-6 border-b border-white/10">
+      <div className="flex flex-wrap items-start justify-between gap-4 pb-6 border-b border-white/[0.085]">
         <div>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            Ratings &amp; Reviews
-          </h2>
+          <h3 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
+            Community Reviews
+          </h3>
           <p className="mt-1 text-sm text-zinc-400">
-            Community feedback for Phone App &amp; Android TV App
+            Feedback for MovieStream BD Phone App &amp; Android TV App
           </p>
         </div>
 
@@ -674,6 +682,7 @@ export function AppReviewsSection({
             </div>
           )}
         </div>
+      </div>
       </div>
     </section>
   );

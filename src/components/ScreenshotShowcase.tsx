@@ -1,8 +1,10 @@
 import { useRef } from 'react';
 import { ChevronLeft, ChevronRight, Smartphone, Tv } from 'lucide-react';
+import { PORTAL_I18N, type PortalLang } from '../data/i18n';
 import type { AppEdition, PreviewSlide } from '../data/releases';
 
 interface ScreenshotShowcaseProps {
+  lang: PortalLang;
   edition: AppEdition;
   onChangeEdition: (edition: AppEdition) => void;
   mobileSlides: PreviewSlide[];
@@ -10,84 +12,71 @@ interface ScreenshotShowcaseProps {
   onSelectSlide: (index: number) => void;
 }
 
-const TONE_GRADIENTS: Record<PreviewSlide['tone'], string> = {
-  red: 'from-[#E50914]/15 via-[#131318] to-[#0D0D11]',
-  gold: 'from-amber-400/12 via-[#131318] to-[#0D0D11]',
-  blue: 'from-sky-400/12 via-[#131318] to-[#0D0D11]',
-  green: 'from-emerald-400/12 via-[#131318] to-[#0D0D11]',
-  neutral: 'from-white/8 via-[#131318] to-[#0D0D11]',
-};
-
-const KICKER_COLORS: Record<PreviewSlide['tone'], string> = {
-  red: 'text-rose-300',
-  gold: 'text-amber-200',
-  blue: 'text-sky-200',
-  green: 'text-emerald-200',
-  neutral: 'text-zinc-300',
-};
-
 export function ScreenshotShowcase({
+  lang,
   edition,
   onChangeEdition,
   mobileSlides,
   tvSlides,
   onSelectSlide,
 }: ScreenshotShowcaseProps) {
+  const t = PORTAL_I18N[lang];
   const trackRef = useRef<HTMLDivElement>(null);
 
   const scrollTrack = (direction: 'prev' | 'next') => {
     const el = trackRef.current;
     if (!el) return;
-    const step = 280;
+    const step = 240;
     el.scrollBy({
       left: direction === 'next' ? step : -step,
       behavior: 'smooth',
     });
   };
 
+  const slides = edition === 'tv' ? tvSlides : mobileSlides;
+
   return (
-    <section id="previews" className="scroll-mt-20 space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <section id="preview" className="scroll-mt-[72px] pt-2 pb-14">
+      <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            {edition === 'tv' ? 'Inside Android TV App' : 'Inside Phone App'}
+          <div className="cn-kicker">{t.preview_eyebrow}</div>
+          <h2 className="mt-1.5 font-display text-[clamp(1.55rem,4.5vw,2.15rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
+            {t.preview_title}
           </h2>
-          <p className="mt-1 text-sm text-zinc-400">
-            {edition === 'tv'
-              ? 'Real MovieStream BD screenshots · Tap any TV screen to inspect full-size'
-              : 'Real Phone app screenshots · Tap any screen to inspect full-size'}
+          <p className="mt-1.5 max-w-[560px] text-[0.9rem] text-zinc-400">
+            {t.preview_hint}
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <div
             role="group"
-            aria-label="Switch screenshot previews between Phone and Android TV"
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#121216] p-1"
+            aria-label="Switch app screenshots"
+            className="inline-flex items-center gap-1 rounded-[12px] border border-white/[0.085] bg-[#121319] p-1"
           >
             <button
               type="button"
               onClick={() => onChangeEdition('mobile')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
                 edition === 'mobile'
-                  ? 'bg-white/15 text-white'
+                  ? 'bg-[#e50914] text-white'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
               <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Phone App</span>
+              <span>{t.preview_phone_tab}</span>
             </button>
             <button
               type="button"
               onClick={() => onChangeEdition('tv')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
                 edition === 'tv'
-                  ? 'bg-[#E50914] text-white'
+                  ? 'bg-[#e50914] text-white'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
               <Tv className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Android TV App</span>
+              <span>{t.preview_tv_tab}</span>
             </button>
           </div>
 
@@ -96,18 +85,18 @@ export function ScreenshotShowcase({
               <button
                 type="button"
                 onClick={() => scrollTrack('prev')}
-                aria-label="Scroll previews left"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-[#141418] text-zinc-300 transition-colors hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914]"
+                aria-label="Scroll left"
+                className="grid h-10 w-10 place-items-center rounded-[12px] border border-white/[0.085] bg-[#121319] text-white transition-colors hover:border-white/[0.18] hover:bg-[#181a22]"
               >
-                <ChevronLeft className="h-4 w-4" />
+                <ChevronLeft className="h-[18px] w-[18px]" />
               </button>
               <button
                 type="button"
                 onClick={() => scrollTrack('next')}
-                aria-label="Scroll previews right"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-[#141418] text-zinc-300 transition-colors hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914]"
+                aria-label="Scroll right"
+                className="grid h-10 w-10 place-items-center rounded-[12px] border border-white/[0.085] bg-[#121319] text-white transition-colors hover:border-white/[0.18] hover:bg-[#181a22]"
               >
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="h-[18px] w-[18px]" />
               </button>
             </div>
           ) : null}
@@ -115,40 +104,31 @@ export function ScreenshotShowcase({
       </div>
 
       {edition === 'tv' ? (
-        <div className="grid gap-5 lg:grid-cols-3">
-          {tvSlides.map((slide, index) => (
+        <div className="grid gap-3.5 md:grid-cols-3">
+          {slides.map((slide, index) => (
             <button
               key={slide.id}
               type="button"
               onClick={() => onSelectSlide(index)}
-              className={`group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b ${TONE_GRADIENTS[slide.tone]} p-4 text-left transition-transform duration-200 hover:-translate-y-1 hover:border-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914]`}
+              className="group flex flex-col rounded-[22px] border border-white/[0.085] bg-[#121319] p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#ff293b]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
             >
-              <div className="space-y-1 pb-4">
-                <div className={`text-xs font-semibold tracking-wide ${KICKER_COLORS[slide.tone]}`}>
-                  {slide.kicker}
-                </div>
-                <div className="font-display text-base font-bold leading-snug text-white">
-                  {slide.title}
-                </div>
-                <p className="text-xs text-zinc-400">{slide.subtitle}</p>
+              <div className="relative mb-3 aspect-video w-full overflow-hidden rounded-[14px] border border-white/[0.08] bg-[#050507]">
+                <img
+                  src={slide.image}
+                  alt={`${slide.title} — ${slide.subtitle}`}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                />
               </div>
-
-              <div className="overflow-hidden rounded-xl border border-white/20 bg-[#09090B] shadow-2xl">
-                <div className="relative aspect-video w-full overflow-hidden bg-[#09090B]">
-                  <img
-                    src={slide.image}
-                    alt={`${slide.title} — ${slide.subtitle}`}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                  />
-                  <span className="pointer-events-none absolute right-2 bottom-2 rounded-md border border-white/15 bg-black/80 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-200 tabular-nums backdrop-blur-sm">
-                    {index + 1} / {tvSlides.length}
-                  </span>
-                </div>
-                <div className="flex items-center justify-center border-t border-white/10 bg-[#141418] py-1">
-                  <span className="h-0.5 w-8 rounded-full bg-white/20" />
-                </div>
+              <span className="mb-0.5 text-[0.67rem] font-extrabold uppercase tracking-[0.08em] text-[#ff293b]">
+                {slide.kicker}
+              </span>
+              <div className="text-[0.9rem] font-bold leading-snug text-white">
+                {slide.title}
+              </div>
+              <div className="mt-0.5 text-[0.76rem] text-zinc-400">
+                {slide.subtitle}
               </div>
             </button>
           ))}
@@ -156,43 +136,32 @@ export function ScreenshotShowcase({
       ) : (
         <div
           ref={trackRef}
-          className="preview-scrollbar flex gap-4 overflow-x-auto pb-3 snap-x snap-mandatory"
+          className="preview-scrollbar flex gap-3 overflow-x-auto pb-1.5 snap-x snap-mandatory"
         >
-          {mobileSlides.map((slide, index) => (
+          {slides.map((slide, index) => (
             <button
               key={slide.id}
               type="button"
               onClick={() => onSelectSlide(index)}
-              className={`group relative flex w-[238px] sm:w-[254px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b ${TONE_GRADIENTS[slide.tone]} px-4 pt-5 pb-0 text-left transition-transform duration-200 hover:-translate-y-1 hover:border-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914]`}
+              className="group flex w-[186px] sm:w-[212px] shrink-0 snap-start flex-col rounded-[20px] border border-white/[0.085] bg-[#121319] p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#ff293b]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
             >
-              <div className="space-y-1 pb-4">
-                <div className={`text-xs font-semibold tracking-wide ${KICKER_COLORS[slide.tone]}`}>
-                  {slide.kicker}
-                </div>
-                <div className="font-display text-base font-bold leading-snug text-white">
-                  {slide.title}
-                </div>
-                <p className="text-xs text-zinc-400 truncate">{slide.subtitle}</p>
+              <div className="relative mb-2.5 aspect-[540/1158] w-full overflow-hidden rounded-[14px] border border-white/[0.08] bg-[#050507]">
+                <img
+                  src={slide.image}
+                  alt={`${slide.title} — ${slide.subtitle}`}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover object-top"
+                />
               </div>
-
-              <div className="rounded-t-[24px] border border-b-0 border-white/20 bg-gradient-to-b from-[#1E1E26] to-[#0E0E12] px-2 pt-2 shadow-2xl">
-                <div className="mx-auto mb-1.5 h-1 w-10 rounded-full bg-white/15" />
-                <div className="relative aspect-[9/19.5] w-full overflow-hidden rounded-t-[16px] border border-b-0 border-white/10 bg-[#09090B]">
-                  <img
-                    src={slide.image}
-                    alt={`${slide.title} — ${slide.subtitle}`}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.02]"
-                  />
-                  <div className="sr-only flex h-full w-full flex-col items-center justify-center gap-2 bg-zinc-900 p-4 text-center">
-                    <Smartphone className="h-6 w-6 text-zinc-500" />
-                    <span className="text-xs text-zinc-400">{slide.title}</span>
-                  </div>
-                  <span className="pointer-events-none absolute right-2 bottom-2 rounded-md border border-white/15 bg-black/80 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-200 tabular-nums backdrop-blur-sm">
-                    {index + 1} / {mobileSlides.length}
-                  </span>
-                </div>
+              <span className="mb-0.5 text-[0.67rem] font-extrabold uppercase tracking-[0.08em] text-[#ff293b]">
+                {slide.kicker}
+              </span>
+              <div className="text-[0.88rem] font-bold leading-snug text-white">
+                {slide.title}
+              </div>
+              <div className="mt-0.5 text-[0.74rem] leading-snug text-zinc-400">
+                {slide.subtitle}
               </div>
             </button>
           ))}

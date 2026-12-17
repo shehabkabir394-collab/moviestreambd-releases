@@ -3,16 +3,41 @@
 @tailwind utilities;
 
 :root {
-  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --bg: #060608;
+  --bg-elevated: #0e0f13;
+  --surface: #121319;
+  --surface-2: #181a22;
+  --border: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --red: #e50914;
+  --red-hi: #ff293b;
+  --red-soft: rgba(229, 9, 20, 0.14);
+  --red-border: rgba(255, 41, 59, 0.36);
+  --green: #22c55e;
+  --green-soft: rgba(34, 197, 94, 0.14);
+  --amber: #f59e0b;
+  --sky: #38bdf8;
+  --indigo: #818cf8;
+  --font-display: "Plus Jakarta Sans", "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
-html,
+html {
+  scroll-behavior: smooth;
+  background: var(--bg);
+  color-scheme: dark;
+}
+
 body {
   font-family: var(--font-sans);
-  background-color: #09090b;
-  color: #f4f4f5;
+  background:
+    radial-gradient(ellipse 80% 420px at 50% -80px, rgba(229, 9, 20, 0.16), transparent 72%),
+    var(--bg);
+  color: #f8fafc;
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
 h1,
@@ -22,25 +47,174 @@ h3,
   font-family: var(--font-display);
 }
 
-/* Subtle horizontal scrollbar for preview carousel */
+/* Section Kicker Bar */
+.cn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--red-hi);
+}
+
+.cn-kicker::before {
+  content: "";
+  width: 14px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--red-hi);
+}
+
+/* Subtle horizontal scrollbar for preview rail */
 .preview-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-width: none;
 }
 
 .preview-scrollbar::-webkit-scrollbar {
-  height: 6px;
+  display: none;
 }
 
-.preview-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
+/* Motion Promo Reel Animations */
+@keyframes motionProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
 }
 
-.preview-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
+@keyframes kenBurns {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.09);
+  }
 }
 
-.preview-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+@keyframes cinemaSweep {
+  from {
+    transform: translateX(-65%);
+  }
+  to {
+    transform: translateX(65%);
+  }
+}
+
+@keyframes kineticUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes floatPhoneA {
+  from {
+    opacity: 0;
+    transform: translateY(26px) rotate(-8deg) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-4px) rotate(-4deg) scale(1);
+  }
+}
+
+@keyframes floatPhoneB {
+  from {
+    opacity: 0;
+    transform: translateY(36px) rotate(8deg) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(10px) rotate(4deg) scale(1);
+  }
+}
+
+@keyframes posterPop {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.motion-bar-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--red-hi), #ff7a85);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.motion-bar.done .motion-bar-fill {
+  transform: scaleX(1);
+}
+
+.motion-bar.active .motion-bar-fill {
+  animation: motionProgress 4.5s linear forwards;
+}
+
+.motion-stage.is-paused .motion-bar.active .motion-bar-fill,
+.motion-stage.is-paused .motion-scene.active * {
+  animation-play-state: paused !important;
+}
+
+.motion-scene.active .motion-bg-img {
+  animation: kenBurns 4.8s ease-out forwards;
+}
+
+.motion-scene.active .motion-sweep {
+  animation: cinemaSweep 2.6s ease-out forwards;
+}
+
+.motion-scene.active .motion-badge {
+  animation: kineticUp 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s forwards;
+}
+
+.motion-scene.active .motion-heading {
+  animation: kineticUp 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.18s forwards;
+}
+
+.motion-scene.active .motion-copy {
+  animation: kineticUp 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s forwards;
+}
+
+.motion-scene.active .motion-chips {
+  animation: kineticUp 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.42s forwards;
+}
+
+.motion-scene.active .motion-cta {
+  animation: kineticUp 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.46s forwards;
+}
+
+.motion-scene.active .motion-phone--a {
+  animation: floatPhoneA 0.7s cubic-bezier(0.2, 0.85, 0.25, 1) 0.18s forwards;
+}
+
+.motion-scene.active .motion-phone--b {
+  animation: floatPhoneB 0.75s cubic-bezier(0.2, 0.85, 0.25, 1) 0.3s forwards;
+}
+
+.motion-scene.active .motion-poster-card {
+  animation: posterPop 0.7s cubic-bezier(0.2, 0.85, 0.25, 1) 0.15s forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-bar.active .motion-bar-fill,
+  .motion-scene.active * {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }

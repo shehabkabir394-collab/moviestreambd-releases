@@ -1,46 +1,51 @@
-import { useState } from 'react';
+import { useMemo } from 'react';
 import {
-  ArrowRight,
+  Archive,
   Check,
-  Copy,
-  Download,
   PauseCircle,
-  ShieldCheck,
   Smartphone,
   Tv,
 } from 'lucide-react';
+import { PORTAL_I18N, type PortalLang } from '../data/i18n';
 import {
   formatMegabytes,
   getReleaseApkInfo,
-  PREVIEW_SLIDES,
   type AppEdition,
   type AppRelease,
 } from '../data/releases';
-import { TV_HOME_PREVIEW_IMAGE } from '../data/tvPreviews';
-import {
-  copyTextToClipboard,
-  getApkFilename,
-  resolveAbsoluteUrl,
-} from '../lib/download';
+import { getApkFilename } from '../lib/download';
 
 interface PlatformDownloadSectionProps {
+  lang: PortalLang;
   mobileRelease: AppRelease;
   tvRelease: AppRelease;
-  activeEdition: AppEdition;
+  mobileDownloadHref?: string;
+  tvDownloadHref?: string;
   downloadsPaused?: boolean;
   onSelectEdition: (edition: AppEdition) => void;
   onDownload: (trackTag: string, edition: AppEdition) => void;
+  onCopyTvLink: () => void;
 }
 
 export function PlatformDownloadSection({
+  lang,
   mobileRelease,
   tvRelease,
-  activeEdition,
+  mobileDownloadHref,
+  tvDownloadHref,
   downloadsPaused = false,
   onSelectEdition,
   onDownload,
+  onCopyTvLink,
 }: PlatformDownloadSectionProps) {
-  const [copiedTvLink, setCopiedTvLink] = useState(false);
+  const t = PORTAL_I18N[lang];
+
+  const isTvDevice = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    return /Android.*(TV|BRAVIA|AFT|MIBOX|Shield|GoogleTV)|SmartTV|Tizen|Web0S/i.test(
+      navigator.userAgent || ''
+    );
+  }, []);
 
   const mobileApk = getReleaseApkInfo(mobileRelease, 'mobile');
   const tvApk = getReleaseApkInfo(tvRelease, 'tv');
@@ -53,232 +58,224 @@ export function PlatformDownloadSection({
     'mobile'
   );
   const tvFilename = getApkFilename(tvApk.latestUrl, tvRelease.tag, 'tv');
+  const resolvedMobileHref = mobileDownloadHref || mobileApk.latestUrl;
+  const resolvedTvHref = tvDownloadHref || tvApk.latestUrl;
+  const isDynamicMobile = resolvedMobileHref.includes('/api/download/latest');
+  const isDynamicTv = resolvedTvHref.includes('/api/download/latest');
 
-  const handleCopyTvLink = async () => {
-    const absUrl = resolveAbsoluteUrl(tvApk.latestUrl);
-    const ok = await copyTextToClipboard(absUrl);
-    if (ok) {
-      setCopiedTvLink(true);
-      window.setTimeout(() => setCopiedTvLink(false), 2200);
-    }
-  };
+  const mobileRec = !isTvDevice;
+  const tvRec = isTvDevice;
 
   return (
-    <section id="apps" className="scroll-mt-20 space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
-            Two separate apps.
-          </h2>
-          <p className="mt-1.5 text-sm sm:text-base text-zinc-400">
-            Dedicated APK builds for Android Phones and Android TV — pick the one for your device.
-          </p>
-        </div>
-        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
-          <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Official verified builds · Independent Phone &amp; TV tracks</span>
-        </p>
+    <section id="download" className="scroll-mt-[72px] pt-2 pb-14">
+      <div className="mb-5 flex flex-col gap-2">
+        <div className="cn-kicker">{t.devices_eyebrow}</div>
+        <h2 className="font-display text-[clamp(1.55rem,4.5vw,2.15rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
+          {t.devices_title}
+        </h2>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2 items-stretch">
-        {/* Card 1: Phone App */}
+      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+        {/* Android Mobile */}
         <article
-          className={`flex flex-col justify-between gap-6 rounded-2xl border bg-gradient-to-br from-[#16161C] via-[#121216] to-[#0D0D11] p-6 sm:p-8 transition-colors ${
-            activeEdition === 'mobile'
-              ? 'border-[#E50914]/50'
-              : 'border-white/10'
+          className={`flex flex-col gap-3.5 rounded-[22px] border p-5 ${
+            mobileRec
+              ? 'border-[#ff293b]/35 bg-gradient-to-b from-[#e50914]/[0.09] via-[#121319] to-[#121319]'
+              : 'border-white/[0.085] bg-[#121319]'
           }`}
         >
-          <div className="space-y-5">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-medium tracking-wide text-zinc-400">
-                <span className="text-emerald-400 font-semibold">Phone App</span>
-                <span aria-hidden="true" className="mx-2 text-zinc-600">
-                  ·
-                </span>
-                <span>Android Phones &amp; Tablets</span>
-              </p>
-              <Smartphone className="h-4 w-4 text-zinc-400 shrink-0" aria-hidden="true" />
-            </div>
+          {mobileRec ? (
+            <span className="inline-flex self-start rounded-full border border-[#22c55e]/35 bg-[#22c55e]/[0.14] px-2.5 py-1 text-[0.69rem] font-extrabold text-[#86efac]">
+              {t.recommended}
+            </span>
+          ) : null}
 
+          <div className="flex items-center gap-3">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[13px] border border-[#ff293b]/35 bg-[#e50914]/[0.14] text-[#ff6b78]">
+              <Smartphone className="h-[22px] w-[22px]" aria-hidden="true" />
+            </div>
             <div>
-              <h3 className="font-display text-2xl font-bold tracking-tight text-white">
-                MovieStream BD Phone
-              </h3>
-              <p className="mt-1 text-xs font-medium text-zinc-400 tabular-nums">
-                Android 7.0+ · Version{' '}
-                <span className="font-mono text-zinc-200">{mobileRelease.tag}</span>
-                <span aria-hidden="true" className="mx-1.5 text-zinc-600">
-                  ·
-                </span>
-                <span className="font-mono text-zinc-200">{mobileSize}</span>
-              </p>
-            </div>
-
-            <div className="flex items-center gap-5 rounded-xl border border-white/10 bg-[#0B0B0F] p-4">
-              <div className="w-[74px] shrink-0 rounded-[14px] border border-white/15 bg-[#191922] p-1">
-                <div className="aspect-[9/19.5] w-full overflow-hidden rounded-[10px] bg-[#09090B]">
-                  <img
-                    src={PREVIEW_SLIDES[0].image}
-                    alt="MovieStream BD Phone app interface"
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover object-top"
-                  />
-                </div>
+              <div className="text-[1.06rem] font-extrabold text-white">
+                {t.dev_mobile_t}
               </div>
-              <ul className="space-y-2 text-xs sm:text-sm text-zinc-300">
-                <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>Touch cinema player &amp; A–Z catalog</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>Offline saves &amp; JSON library backup</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>Chorki, Hoichoi, K-Drama &amp; Live Sports</span>
-                </li>
-              </ul>
+              <div className="text-[0.78rem] text-zinc-400">
+                {t.dev_mobile_s}
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-wrap gap-1.5">
+            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
+              {mobileRelease.tag} · APK
+            </span>
+            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
+              {mobileSize}
+            </span>
+          </div>
+
+          <ul className="flex flex-1 flex-col gap-2">
+            {[t.mob_b1, t.mob_b2, t.mob_b3].map((item) => (
+              <li
+                key={item}
+                className="flex items-start gap-2 text-[0.83rem] text-zinc-400"
+              >
+                <Check
+                  className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#22c55e]"
+                  aria-hidden="true"
+                />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-1 flex flex-col gap-2">
             {downloadsPaused ? (
-              <span className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-5 py-3 text-sm font-semibold text-amber-200 min-h-[44px]">
+              <span className="inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-[0.86rem] font-bold text-amber-200">
                 <PauseCircle className="h-4 w-4" aria-hidden="true" />
-                <span>Downloads Paused</span>
+                <span>{t.downloads_paused}</span>
               </span>
             ) : (
               <a
-                href={mobileApk.latestUrl}
-                download={mobileFilename}
-                onClick={() => onDownload(mobileApk.trackTag, 'mobile')}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#E50914] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[44px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                href={resolvedMobileHref}
+                download={isDynamicMobile ? undefined : mobileFilename}
+                onClick={() => {
+                  onSelectEdition('mobile');
+                  onDownload(mobileApk.trackTag, 'mobile');
+                }}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-[#ffa0a8]/30 bg-[#e50914] px-3.5 py-3 text-[0.86rem] font-bold text-white transition-colors hover:bg-[#ff293b]"
               >
-                <Download className="h-4 w-4" aria-hidden="true" />
-                <span>Download Phone APK</span>
+                {t.dl_mobile_btn}
               </a>
             )}
-
-            <a
-              href="#releases"
-              onClick={() => onSelectEdition('mobile')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-4 py-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/30 hover:text-white min-h-[44px] whitespace-nowrap"
-            >
-              <span>Phone Releases</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
           </div>
         </article>
 
-        {/* Card 2: Android TV App */}
+        {/* Android TV */}
         <article
-          className={`flex flex-col justify-between gap-6 rounded-2xl border bg-gradient-to-br from-[#16161C] via-[#121216] to-[#0D0D11] p-6 sm:p-8 transition-colors ${
-            activeEdition === 'tv'
-              ? 'border-[#E50914]/50'
-              : 'border-white/10'
+          className={`flex flex-col gap-3.5 rounded-[22px] border p-5 ${
+            tvRec
+              ? 'border-[#ff293b]/35 bg-gradient-to-b from-[#e50914]/[0.09] via-[#121319] to-[#121319]'
+              : 'border-white/[0.085] bg-[#121319]'
           }`}
         >
-          <div className="space-y-5">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-medium tracking-wide text-zinc-400">
-                <span className="text-cyan-400 font-semibold">Android TV App</span>
-                <span aria-hidden="true" className="mx-2 text-zinc-600">
-                  ·
-                </span>
-                <span>Smart TV · Google TV · TV Box</span>
-              </p>
-              <Tv className="h-4 w-4 text-zinc-400 shrink-0" aria-hidden="true" />
-            </div>
+          {tvRec ? (
+            <span className="inline-flex self-start rounded-full border border-[#22c55e]/35 bg-[#22c55e]/[0.14] px-2.5 py-1 text-[0.69rem] font-extrabold text-[#86efac]">
+              {t.recommended}
+            </span>
+          ) : null}
 
+          <div className="flex items-center gap-3">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[13px] border border-[#38bdf8]/30 bg-[#38bdf8]/[0.12] text-[#38bdf8]">
+              <Tv className="h-[22px] w-[22px]" aria-hidden="true" />
+            </div>
             <div>
-              <h3 className="font-display text-2xl font-bold tracking-tight text-white">
-                MovieStream BD TV
-              </h3>
-              <p className="mt-1 text-xs font-medium text-zinc-400 tabular-nums">
-                {tvApk.isDedicatedTv ? 'Dedicated TV APK' : 'Sideload Ready'} · Version{' '}
-                <span className="font-mono text-zinc-200">{tvRelease.tag}</span>
-                <span aria-hidden="true" className="mx-1.5 text-zinc-600">
-                  ·
-                </span>
-                <span className="font-mono text-zinc-200">{tvSize}</span>
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-xl border border-white/10 bg-[#0B0B0F] p-4">
-              <div className="w-full sm:w-[168px] shrink-0 overflow-hidden rounded-lg border border-white/15 bg-[#09090B]">
-                <div className="aspect-video w-full overflow-hidden">
-                  <img
-                    src={TV_HOME_PREVIEW_IMAGE}
-                    alt="MovieStream BD Android TV app interface"
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                </div>
+              <div className="text-[1.06rem] font-extrabold text-white">
+                {t.dev_tv_t}
               </div>
-              <ul className="space-y-2 text-xs sm:text-sm text-zinc-300">
-                <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>10-foot Leanback UI in 1080p &amp; 4K</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>D-Pad remote navigation support</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <span>Built for Mi Box, Fire TV &amp; Android TV</span>
-                </li>
-              </ul>
+              <div className="text-[0.78rem] text-zinc-400">{t.dev_tv_s}</div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-wrap gap-1.5">
+            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
+              {tvRelease.tag} · TV
+            </span>
+            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
+              {tvSize}
+            </span>
+          </div>
+
+          <ul className="flex flex-1 flex-col gap-2">
+            {[t.tv_b1, t.tv_b2, t.tv_b3].map((item) => (
+              <li
+                key={item}
+                className="flex items-start gap-2 text-[0.83rem] text-zinc-400"
+              >
+                <Check
+                  className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#22c55e]"
+                  aria-hidden="true"
+                />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-1 flex flex-col gap-2">
             {downloadsPaused ? (
-              <span className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-5 py-3 text-sm font-semibold text-amber-200 min-h-[44px]">
+              <span className="inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-[0.86rem] font-bold text-amber-200">
                 <PauseCircle className="h-4 w-4" aria-hidden="true" />
-                <span>Downloads Paused</span>
+                <span>{t.downloads_paused}</span>
               </span>
             ) : (
               <a
-                href={tvApk.latestUrl}
-                download={tvFilename}
-                onClick={() => onDownload(tvApk.trackTag, 'tv')}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#E50914] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[44px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                href={resolvedTvHref}
+                download={isDynamicTv ? undefined : tvFilename}
+                onClick={() => {
+                  onSelectEdition('tv');
+                  onDownload(tvApk.trackTag, 'tv');
+                }}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-white/[0.16] bg-[#181a22] px-3.5 py-3 text-[0.86rem] font-bold text-white transition-colors hover:bg-[#232632]"
               >
-                <Download className="h-4 w-4" aria-hidden="true" />
-                <span>Download TV APK</span>
+                {t.dl_tv_btn}
               </a>
             )}
 
             <button
               type="button"
-              onClick={() => void handleCopyTvLink()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-4 py-3 text-xs font-medium text-zinc-200 transition-colors hover:border-white/30 hover:text-white min-h-[44px] whitespace-nowrap"
+              onClick={onCopyTvLink}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-white/[0.085] bg-transparent px-3 py-2.5 text-[0.78rem] font-bold text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-white"
             >
-              {copiedTvLink ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                  <span>Link Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Copy TV Link</span>
-                </>
-              )}
+              {t.copy_tv_link}
             </button>
+          </div>
+        </article>
 
+        {/* Release Verification & Archive */}
+        <article className="flex flex-col gap-3.5 rounded-[22px] border border-white/[0.085] bg-[#121319] p-5">
+          <div className="flex items-center gap-3">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[13px] border border-[#818cf8]/30 bg-[#818cf8]/[0.14] text-[#818cf8]">
+              <Archive className="h-[22px] w-[22px]" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="text-[1.06rem] font-extrabold text-white">
+                {t.dev_archive_t}
+              </div>
+              <div className="text-[0.78rem] text-zinc-400">
+                {t.dev_archive_s}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 text-[0.72rem] font-bold text-zinc-200">
+              SHA-256 Verified
+            </span>
+            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 text-[0.72rem] font-bold text-zinc-200">
+              GitHub Sync
+            </span>
+          </div>
+
+          <ul className="flex flex-1 flex-col gap-2">
+            {[t.arc_b1, t.arc_b2, t.arc_b3].map((item) => (
+              <li
+                key={item}
+                className="flex items-start gap-2 text-[0.83rem] text-zinc-400"
+              >
+                <Check
+                  className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#22c55e]"
+                  aria-hidden="true"
+                />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-1 flex flex-col gap-2">
             <a
               href="#releases"
-              onClick={() => onSelectEdition('tv')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[#09090B] px-3.5 py-3 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white min-h-[44px] whitespace-nowrap"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-white/[0.16] bg-[#181a22] px-3.5 py-3 text-[0.86rem] font-bold text-white transition-colors hover:bg-[#232632]"
             >
-              <span>TV Releases</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              {t.dl_archive_btn}
             </a>
           </div>
         </article>
