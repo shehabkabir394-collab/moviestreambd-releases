@@ -143,7 +143,7 @@ export function AdminPanel({
   const [authBusy, setAuthBusy] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [dataSource, setDataSource] = useState<'primary' | 'legacy'>('primary');
+  const [dataSource, setDataSource] = useState<'primary' | 'legacy'>('legacy');
   const [loadingData, setLoadingData] = useState<boolean>(false);
   const [panelError, setPanelError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -288,7 +288,7 @@ export function AdminPanel({
           configRes,
         ] = await Promise.allSettled([
           fetchOverviewForAdmin(targetSource),
-          fetchDailyStatsHistory(30),
+          fetchDailyStatsHistory(30, targetSource),
           fetchPlatformBreakdown(targetSource),
           fetchRecentDevices(40, targetSource),
           fetchAdminDownloadEvents(20, targetSource),

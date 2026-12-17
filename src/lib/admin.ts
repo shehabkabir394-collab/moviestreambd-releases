@@ -166,11 +166,48 @@ export async function fetchOverviewForAdmin(
   }
 }
 
+function getRecentUtcDateKeys(daysCount: number): string[] {
+  const keys: string[] = [];
+  const now = new Date();
+  for (let i = daysCount - 1; i >= 0; i -= 1) {
+    const d = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i)
+    );
+    keys.push(d.toISOString().slice(0, 10));
+  }
+  return keys;
+}
+
 export async function fetchDailyStatsHistory(
-  daysCount = 30
+  daysCount = 30,
+  source: 'primary' | 'legacy' = 'primary'
 ): Promise<DailyStatsData[]> {
   const path = 'daily_stats';
   const clamped = Math.min(60, Math.max(1, Math.round(daysCount)));
+  if (source === 'legacy') {
+    const keys = getRecentUtcDateKeys(Math.min(30, clamped));
+    const settled = await Promise.allSettled(
+      keys.map(async (dateKey) => {
+        const snap = await getDoc(doc(analyticsDb, path, dateKey));
+        if (!snap.exists()) return null;
+        const d = snap.data();
+        return {
+          dateKey: String(d.dateKey ?? dateKey),
+          downloads: Number(d.downloads ?? 0),
+          newDevices: Number(d.newDevices ?? 0),
+          activeDevices: Number(d.activeDevices ?? 0),
+        } satisfies DailyStatsData;
+      })
+    );
+    const items: DailyStatsData[] = [];
+    for (const res of settled) {
+      if (res.status === 'fulfilled' && res.value) {
+        items.push(res.value);
+      }
+    }
+    return items.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  }
+
   try {
     const q = query(
       collection(db, path),
