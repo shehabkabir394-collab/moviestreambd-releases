@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import fs from 'node:fs';
@@ -601,16 +602,59 @@ interface PortalConfigState {
   updatedBy: string;
 }
 
-let portalConfigState: PortalConfigState = {
-  bannerEnabled: false,
-  bannerText: '',
-  bannerTone: 'info',
-  defaultEdition: 'mobile',
-  downloadsPaused: false,
-  tvApkOverrideUrl: '',
-  updatedAtMs: 0,
-  updatedBy: '',
-};
+const PORTAL_CONFIG_FILE = path.join(
+  os.tmpdir(),
+  'moviestreambd-portal-config.json'
+);
+
+function loadPersistedPortalConfig(): PortalConfigState {
+  const fallback: PortalConfigState = {
+    bannerEnabled: false,
+    bannerText: '',
+    bannerTone: 'info',
+    defaultEdition: 'mobile',
+    downloadsPaused: false,
+    tvApkOverrideUrl: '',
+    updatedAtMs: 0,
+    updatedBy: '',
+  };
+  try {
+    if (!fs.existsSync(PORTAL_CONFIG_FILE)) return fallback;
+    const raw = fs.readFileSync(PORTAL_CONFIG_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<PortalConfigState>;
+    const tone = parsed.bannerTone;
+    return {
+      bannerEnabled: Boolean(parsed.bannerEnabled),
+      bannerText:
+        typeof parsed.bannerText === 'string'
+          ? parsed.bannerText.trim().slice(0, 240)
+          : '',
+      bannerTone:
+        tone === 'warning' || tone === 'crimson' ? tone : 'info',
+      defaultEdition: parsed.defaultEdition === 'tv' ? 'tv' : 'mobile',
+      downloadsPaused: Boolean(parsed.downloadsPaused),
+      tvApkOverrideUrl:
+        typeof parsed.tvApkOverrideUrl === 'string'
+          ? parsed.tvApkOverrideUrl.trim().slice(0, 500)
+          : '',
+      updatedAtMs: Number(parsed.updatedAtMs ?? 0),
+      updatedBy:
+        typeof parsed.updatedBy === 'string' ? parsed.updatedBy : '',
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function persistPortalConfig(next: PortalConfigState): void {
+  try {
+    fs.writeFileSync(PORTAL_CONFIG_FILE, JSON.stringify(next), 'utf8');
+  } catch {
+    // Ignore filesystem errors in read-only containers
+  }
+}
+
+let portalConfigState: PortalConfigState = loadPersistedPortalConfig();
 
 let firebaseConfigCache: { projectId: string; firestoreDatabaseId: string } | null = null;
 function getFirebaseProjectConfig(): { projectId: string; firestoreDatabaseId: string } {
@@ -786,6 +830,7 @@ async function startServer() {
       updatedAtMs: Date.now(),
       updatedBy: admin.uid,
     };
+    persistPortalConfig(portalConfigState);
 
     res.json({ ok: true, config: portalConfigState });
   });

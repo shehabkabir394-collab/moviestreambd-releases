@@ -28,7 +28,12 @@ import {
   OperationType,
 } from './firebase';
 import {
+  getCachedAnalyticsSnapshot,
+  isProjectQuotaBlocked,
+  isQuotaExceededError,
+  markProjectQuotaBlocked,
   sanitizeReleaseId,
+  saveCachedAnalyticsSnapshot,
   type AnalyticsOverviewData,
   type ClientPlatform,
   type DailyStatsData,
@@ -150,6 +155,9 @@ function resolveAnalyticsTarget(source: 'primary' | 'legacy'): Firestore {
   return source === 'legacy' ? analyticsDb : db;
 }
 
+const PLATFORM_CACHE_KEY = 'msbd_platform_breakdown_v1';
+const PLATFORM_CACHE_TTL_MS = 5 * 60 * 1000;
+
 export async function fetchOverviewForAdmin(
   source: 'primary' | 'legacy' = 'primary'
 ): Promise<AnalyticsOverviewData> {
@@ -161,11 +169,18 @@ export async function fetchOverviewForAdmin(
       return { totalDownloads: 0, uniqueDevices: 0 };
     }
     const d = snap.data();
-    return {
+    const overview = {
       totalDownloads: Number(d?.totalDownloads ?? 0),
       uniqueDevices: Number(d?.uniqueDevices ?? 0),
     };
+    saveCachedAnalyticsSnapshot({ overview });
+    return overview;
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+      const cached = getCachedAnalyticsSnapshot()?.overview;
+      if (cached) return cached;
+    }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
@@ -183,13 +198,13 @@ function getRecentUtcDateKeys(daysCount: number): string[] {
 }
 
 export async function fetchDailyStatsHistory(
-  daysCount = 30,
+  daysCount = 14,
   source: 'primary' | 'legacy' = 'primary'
 ): Promise<DailyStatsData[]> {
   const path = 'daily_stats';
-  const clamped = Math.min(60, Math.max(1, Math.round(daysCount)));
+  const clamped = Math.min(30, Math.max(1, Math.round(daysCount)));
   if (source === 'legacy') {
-    const keys = getRecentUtcDateKeys(Math.min(30, clamped));
+    const keys = getRecentUtcDateKeys(clamped);
     const settled = await Promise.allSettled(
       keys.map(async (dateKey) => {
         const snap = await getDoc(doc(analyticsDb, path, dateKey));
@@ -231,13 +246,40 @@ export async function fetchDailyStatsHistory(
       })
       .sort((a, b) => a.dateKey.localeCompare(b.dateKey));
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
 export async function fetchPlatformBreakdown(
-  source: 'primary' | 'legacy' = 'primary'
+  source: 'primary' | 'legacy' = 'primary',
+  force = false
 ): Promise<PlatformBreakdownItem[]> {
+  if (!force) {
+    try {
+      const raw = localStorage.getItem(PLATFORM_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          source?: string;
+          savedAtMs?: number;
+          items?: PlatformBreakdownItem[];
+        };
+        if (
+          parsed.source === source &&
+          Array.isArray(parsed.items) &&
+          parsed.savedAtMs &&
+          Date.now() - parsed.savedAtMs < PLATFORM_CACHE_TTL_MS
+        ) {
+          return parsed.items;
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   const targetDb = resolveAnalyticsTarget(source);
   const path = 'devices';
   try {
@@ -253,8 +295,20 @@ export async function fetchPlatformBreakdown(
         };
       })
     );
-    return results.sort((a, b) => b.count - a.count);
+    const sorted = results.sort((a, b) => b.count - a.count);
+    try {
+      localStorage.setItem(
+        PLATFORM_CACHE_KEY,
+        JSON.stringify({ source, savedAtMs: Date.now(), items: sorted })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+    return sorted;
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -601,19 +655,44 @@ function normalizePortalConfig(
   };
 }
 
-export function getCachedPortalConfig(): PortalConfigData {
+const PORTAL_CONFIG_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function writeCachedPortalConfig(config: PortalConfigData): void {
   try {
-    const raw = localStorage.getItem(PORTAL_CONFIG_CACHE_KEY);
-    if (!raw) return DEFAULT_PORTAL_CONFIG;
-    return normalizePortalConfig(
-      JSON.parse(raw) as Partial<PortalConfigData>
+    localStorage.setItem(
+      PORTAL_CONFIG_CACHE_KEY,
+      JSON.stringify({ ...config, _cachedAtMs: Date.now() })
     );
   } catch {
-    return DEFAULT_PORTAL_CONFIG;
+    // Ignore storage failures
   }
 }
 
+function getCachedPortalConfigMeta(): {
+  config: PortalConfigData;
+  isFresh: boolean;
+} {
+  try {
+    const raw = localStorage.getItem(PORTAL_CONFIG_CACHE_KEY);
+    if (!raw) return { config: DEFAULT_PORTAL_CONFIG, isFresh: false };
+    const parsed = JSON.parse(raw) as Partial<PortalConfigData> & {
+      _cachedAtMs?: number;
+    };
+    const isFresh =
+      typeof parsed._cachedAtMs === 'number' &&
+      Date.now() - parsed._cachedAtMs < PORTAL_CONFIG_CACHE_TTL_MS;
+    return { config: normalizePortalConfig(parsed), isFresh };
+  } catch {
+    return { config: DEFAULT_PORTAL_CONFIG, isFresh: false };
+  }
+}
+
+export function getCachedPortalConfig(): PortalConfigData {
+  return getCachedPortalConfigMeta().config;
+}
+
 export async function fetchPortalConfig(): Promise<PortalConfigData> {
+  let apiConfig: PortalConfigData | null = null;
   try {
     const res = await fetch('./api/portal-config', {
       cache: 'no-store',
@@ -627,23 +706,86 @@ export async function fetchPortalConfig(): Promise<PortalConfigData> {
           config?: Partial<PortalConfigData>;
         };
         if (json?.ok && json.config) {
-          const normalized = normalizePortalConfig(json.config);
-          try {
-            localStorage.setItem(
-              PORTAL_CONFIG_CACHE_KEY,
-              JSON.stringify(normalized)
-            );
-          } catch {
-            // Ignore storage failures
+          apiConfig = normalizePortalConfig(json.config);
+          if (apiConfig.updatedAtMs > 0) {
+            writeCachedPortalConfig(apiConfig);
+            return apiConfig;
           }
-          return normalized;
         }
       }
     }
   } catch {
-    // Fall back to cached or default portal config
+    // Fall back to Firestore or cached config
   }
-  return getCachedPortalConfig();
+
+  const cachedMeta = getCachedPortalConfigMeta();
+  if (cachedMeta.isFresh && cachedMeta.config.updatedAtMs > 0) {
+    return cachedMeta.config;
+  }
+
+  if (!isProjectQuotaBlocked()) {
+    try {
+      const snap = await getDoc(doc(db, 'portal_config', 'settings'));
+      if (snap.exists()) {
+        const d = snap.data();
+        const ts = d.updatedAt as Timestamp | undefined;
+        const fromDb = normalizePortalConfig({
+          bannerEnabled: Boolean(d.bannerEnabled),
+          bannerText: typeof d.bannerText === 'string' ? d.bannerText : '',
+          bannerTone: d.bannerTone as BannerTone,
+          defaultEdition: d.defaultEdition as AppEdition,
+          downloadsPaused: Boolean(d.downloadsPaused),
+          tvApkOverrideUrl:
+            typeof d.tvApkOverrideUrl === 'string' ? d.tvApkOverrideUrl : '',
+          updatedAtMs:
+            ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now(),
+          updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : '',
+        });
+        writeCachedPortalConfig(fromDb);
+        return fromDb;
+      }
+    } catch (err) {
+      if (isQuotaExceededError(err)) {
+        markProjectQuotaBlocked();
+      }
+    }
+  }
+
+  if (cachedMeta.config.updatedAtMs > 0) {
+    return cachedMeta.config;
+  }
+  return apiConfig ?? cachedMeta.config;
+}
+
+async function savePortalConfigToFirestore(
+  user: User,
+  payload: {
+    bannerEnabled: boolean;
+    bannerText: string;
+    bannerTone: BannerTone;
+    defaultEdition: AppEdition;
+    downloadsPaused: boolean;
+    tvApkOverrideUrl: string;
+  }
+): Promise<PortalConfigData> {
+  const path = 'portal_config/settings';
+  try {
+    await setDoc(doc(db, 'portal_config', 'settings'), {
+      ...payload,
+      updatedAt: serverTimestamp(),
+      updatedBy: user.uid,
+    });
+    return normalizePortalConfig({
+      ...payload,
+      updatedAtMs: Date.now(),
+      updatedBy: user.uid,
+    });
+  } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
 }
 
 export async function savePortalConfig(input: {
@@ -665,46 +807,69 @@ export async function savePortalConfig(input: {
     throw new Error('TV APK override URL must start with https://');
   }
 
-  const idToken = await user.getIdToken();
-  const res = await fetch('./api/portal-config', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({
-      bannerEnabled: Boolean(input.bannerEnabled),
-      bannerText: cleanBannerText,
-      bannerTone: input.bannerTone,
-      defaultEdition: input.defaultEdition,
-      downloadsPaused: Boolean(input.downloadsPaused),
-      tvApkOverrideUrl: cleanTvOverride,
-    }),
-  });
+  const requestBody = {
+    bannerEnabled: Boolean(input.bannerEnabled),
+    bannerText: cleanBannerText,
+    bannerTone: input.bannerTone,
+    defaultEdition: input.defaultEdition,
+    downloadsPaused: Boolean(input.downloadsPaused),
+    tvApkOverrideUrl: cleanTvOverride,
+  };
 
-  const ct = res.headers.get('content-type') || '';
-  if (!res.ok || !ct.includes('application/json')) {
-    let errMsg = 'Unable to save portal settings.';
+  const idToken = await user.getIdToken();
+  let apiErrorMessage: string | null = null;
+  let shouldFallbackToFirestore = false;
+
+  try {
+    const res = await fetch('./api/portal-config', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(requestBody),
+    });
+
+    const ct = res.headers.get('content-type') || '';
+    if (res.ok && ct.includes('application/json')) {
+      const payload = (await res.json()) as {
+        ok?: boolean;
+        config?: Partial<PortalConfigData>;
+      };
+      const saved = normalizePortalConfig(payload.config);
+      writeCachedPortalConfig(saved);
+
+      // Best-effort Firestore mirror for cross-deployment sync
+      if (!isProjectQuotaBlocked()) {
+        void savePortalConfigToFirestore(user, requestBody).catch(() => {});
+      }
+
+      return saved;
+    }
+
     if (ct.includes('application/json')) {
       try {
         const errJson = (await res.json()) as { error?: string };
-        if (errJson.error) errMsg = errJson.error;
+        if (errJson.error) apiErrorMessage = errJson.error;
       } catch {
         // Ignore parse error
       }
+      if (res.status >= 500) {
+        shouldFallbackToFirestore = true;
+      }
+    } else {
+      // Static host (e.g. GitHub Pages) or proxy returned HTML 404/405
+      shouldFallbackToFirestore = true;
     }
-    throw new Error(errMsg);
+  } catch {
+    shouldFallbackToFirestore = true;
   }
 
-  const payload = (await res.json()) as {
-    ok?: boolean;
-    config?: Partial<PortalConfigData>;
-  };
-  const saved = normalizePortalConfig(payload.config);
-  try {
-    localStorage.setItem(PORTAL_CONFIG_CACHE_KEY, JSON.stringify(saved));
-  } catch {
-    // Ignore storage failures
+  if (apiErrorMessage && !shouldFallbackToFirestore) {
+    throw new Error(apiErrorMessage);
   }
+
+  const saved = await savePortalConfigToFirestore(user, requestBody);
+  writeCachedPortalConfig(saved);
   return saved;
 }

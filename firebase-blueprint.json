@@ -306,6 +306,64 @@
         "star5",
         "updatedAt"
       ]
+    },
+    "PortalConfig": {
+      "title": "PortalConfig",
+      "description": "Public portal configuration managed by verified admins.",
+      "type": "object",
+      "properties": {
+        "bannerEnabled": {
+          "type": "boolean",
+          "description": "Whether the top public announcement banner is shown."
+        },
+        "bannerText": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Announcement banner message."
+        },
+        "bannerTone": {
+          "type": "string",
+          "enum": ["info", "warning", "crimson"],
+          "maxLength": 16,
+          "description": "Visual style tone of the banner."
+        },
+        "defaultEdition": {
+          "type": "string",
+          "enum": ["mobile", "tv"],
+          "maxLength": 16,
+          "description": "Default edition selected on initial landing."
+        },
+        "downloadsPaused": {
+          "type": "boolean",
+          "description": "Maintenance lock pausing public APK download buttons."
+        },
+        "tvApkOverrideUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional HTTPS override URL for Android TV APK."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last config update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID who updated the config."
+        }
+      },
+      "required": [
+        "bannerEnabled",
+        "bannerText",
+        "bannerTone",
+        "defaultEdition",
+        "downloadsPaused",
+        "tvApkOverrideUrl",
+        "updatedAt",
+        "updatedBy"
+      ]
     }
   },
   "firestore": {
@@ -340,6 +398,10 @@
     "/review_stats/{docId}": {
       "schema": { "$ref": "#/entities/ReviewSummary" },
       "description": "Aggregate review count and star distribution (docId: 'summary')."
+    },
+    "/portal_config/{docId}": {
+      "schema": { "$ref": "#/entities/PortalConfig" },
+      "description": "Live portal controls configuration (docId: 'settings')."
     }
   }
 }

@@ -142,6 +142,26 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidPortalConfig(data) {
+      return data.keys().hasAll([
+          'bannerEnabled', 'bannerText', 'bannerTone', 'defaultEdition',
+          'downloadsPaused', 'tvApkOverrideUrl', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'bannerEnabled', 'bannerText', 'bannerTone', 'defaultEdition',
+          'downloadsPaused', 'tvApkOverrideUrl', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.bannerEnabled is bool &&
+        data.bannerText is string && data.bannerText.size() <= 240 &&
+        data.bannerTone is string && data.bannerTone.size() <= 16 && data.bannerTone in ['info', 'warning', 'crimson'] &&
+        data.defaultEdition is string && data.defaultEdition.size() <= 16 && data.defaultEdition in ['mobile', 'tv'] &&
+        data.downloadsPaused is bool &&
+        data.tvApkOverrideUrl is string && data.tvApkOverrideUrl.size() <= 500 &&
+        (data.tvApkOverrideUrl == '' || data.tvApkOverrideUrl.matches('^https://.+')) &&
+        data.updatedAt is timestamp &&
+        isValidId(data.updatedBy);
+    }
+
     // --- Collection Rules ---
 
     // Connection check document used by startup testConnection()
@@ -323,6 +343,27 @@ service cloud.firestore {
             incoming().star5 >= existing().star5 && incoming().star5 <= existing().star5 + 1
           )
         );
+      allow delete: if false;
+    }
+
+    // Live Portal Configuration ('settings' document only)
+    match /portal_config/{docId} {
+      allow get: if isValidId(docId) && docId == 'settings';
+      allow list: if isAdmin();
+      allow create: if isValidId(docId) && docId == 'settings' &&
+        isAdmin() &&
+        isValidPortalConfig(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(docId) && docId == 'settings' &&
+        isAdmin() &&
+        isValidPortalConfig(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'bannerEnabled', 'bannerText', 'bannerTone', 'defaultEdition',
+          'downloadsPaused', 'tvApkOverrideUrl', 'updatedAt', 'updatedBy'
+        ]);
       allow delete: if false;
     }
 

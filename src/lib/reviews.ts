@@ -5,7 +5,6 @@ import {
   getDocs,
   increment,
   limit,
-  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -24,6 +23,9 @@ import {
   detectPlatform,
   getOrCreateDeviceId,
   getTodayDateKey,
+  isProjectQuotaBlocked,
+  isQuotaExceededError,
+  markProjectQuotaBlocked,
   type ClientPlatform,
 } from './analytics';
 
@@ -245,7 +247,7 @@ export async function submitAppReview(
       }
     });
 
-    return {
+    const created: AppReviewRecord = {
       reviewId,
       deviceId,
       reviewerName,
@@ -255,15 +257,96 @@ export async function submitAppReview(
       platform,
       helpfulCount: 0,
       createdAtMs: Date.now(),
+      sourceDb: 'primary',
     };
+
+    const cachedPrimary = readCachedJson<AppReviewRecord[]>(
+      PRIMARY_REVIEWS_CACHE_KEY,
+      PRIMARY_REVIEWS_CACHE_TTL_MS,
+      true
+    );
+    if (cachedPrimary) {
+      writeCachedJson(PRIMARY_REVIEWS_CACHE_KEY, [created, ...cachedPrimary].slice(0, 30));
+    } else {
+      clearCachedKey(PRIMARY_REVIEWS_CACHE_KEY);
+    }
+    clearCachedKey(PRIMARY_SUMMARY_CACHE_KEY);
+
+    return created;
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+    }
     handleFirestoreError(error, OperationType.WRITE, `app_reviews/${reviewId}`);
   }
 }
 
+const LEGACY_REVIEWS_CACHE_KEY = 'msbd_legacy_reviews_v1';
+const LEGACY_SUMMARY_CACHE_KEY = 'msbd_legacy_review_summary_v1';
+const PRIMARY_REVIEWS_CACHE_KEY = 'msbd_primary_reviews_v1';
+const PRIMARY_SUMMARY_CACHE_KEY = 'msbd_primary_review_summary_v1';
+const LEGACY_REVIEWS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const PRIMARY_REVIEWS_CACHE_TTL_MS = 3 * 60 * 1000;
+
+function readCachedJson<T>(
+  key: string,
+  ttlMs: number,
+  ignoreExpiry = false
+): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAtMs?: number; data?: T } | null;
+    if (!parsed || typeof parsed !== 'object' || parsed.data === undefined) {
+      return null;
+    }
+    if (
+      !ignoreExpiry &&
+      (!parsed.savedAtMs || Date.now() - parsed.savedAtMs > ttlMs)
+    ) {
+      return null;
+    }
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedJson<T>(key: string, data: T): void {
+  try {
+    localStorage.setItem(
+      key,
+      JSON.stringify({ savedAtMs: Date.now(), data })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearCachedKey(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 const legacyReviewIds = new Set<string>();
-let legacyReviewsCache: AppReviewRecord[] | null = null;
-let legacySummaryCache: ReviewSummaryData | null = null;
+let legacyReviewsCache: AppReviewRecord[] | null = readCachedJson<AppReviewRecord[]>(
+  LEGACY_REVIEWS_CACHE_KEY,
+  LEGACY_REVIEWS_CACHE_TTL_MS,
+  true
+);
+if (legacyReviewsCache) {
+  for (const r of legacyReviewsCache) {
+    legacyReviewIds.add(r.reviewId);
+  }
+}
+let legacySummaryCache: ReviewSummaryData | null = readCachedJson<ReviewSummaryData>(
+  LEGACY_SUMMARY_CACHE_KEY,
+  LEGACY_REVIEWS_CACHE_TTL_MS,
+  true
+);
 
 function mergeReviewLists(
   primary: AppReviewRecord[],
@@ -299,8 +382,16 @@ function mergeReviewSummaries(
 export async function fetchLegacyReviews(
   force = false
 ): Promise<AppReviewRecord[]> {
-  if (!force && legacyReviewsCache) {
-    return legacyReviewsCache;
+  if (!force) {
+    const fresh = readCachedJson<AppReviewRecord[]>(
+      LEGACY_REVIEWS_CACHE_KEY,
+      LEGACY_REVIEWS_CACHE_TTL_MS
+    );
+    if (fresh) {
+      for (const r of fresh) legacyReviewIds.add(r.reviewId);
+      legacyReviewsCache = fresh;
+      return fresh;
+    }
   }
   try {
     const q = query(
@@ -319,6 +410,7 @@ export async function fetchLegacyReviews(
       return rec;
     });
     legacyReviewsCache = mapped;
+    writeCachedJson(LEGACY_REVIEWS_CACHE_KEY, mapped);
     return mapped;
   } catch {
     return legacyReviewsCache ?? [];
@@ -328,13 +420,21 @@ export async function fetchLegacyReviews(
 async function fetchLegacyReviewSummary(
   force = false
 ): Promise<ReviewSummaryData> {
-  if (!force && legacySummaryCache) {
-    return legacySummaryCache;
+  if (!force) {
+    const fresh = readCachedJson<ReviewSummaryData>(
+      LEGACY_SUMMARY_CACHE_KEY,
+      LEGACY_REVIEWS_CACHE_TTL_MS
+    );
+    if (fresh) {
+      legacySummaryCache = fresh;
+      return fresh;
+    }
   }
   try {
     const snap = await getDoc(doc(legacyReviewsDb, 'review_stats', 'summary'));
     if (!snap.exists()) {
       legacySummaryCache = EMPTY_REVIEW_SUMMARY;
+      writeCachedJson(LEGACY_SUMMARY_CACHE_KEY, EMPTY_REVIEW_SUMMARY);
       return EMPTY_REVIEW_SUMMARY;
     }
     const d = snap.data();
@@ -348,6 +448,7 @@ async function fetchLegacyReviewSummary(
       star5: Number(d.star5 ?? 0),
     };
     legacySummaryCache = summary;
+    writeCachedJson(LEGACY_SUMMARY_CACHE_KEY, summary);
     return summary;
   } catch {
     return legacySummaryCache ?? EMPTY_REVIEW_SUMMARY;
@@ -366,9 +467,27 @@ export async function markReviewHelpful(reviewId: string): Promise<void> {
       legacyReviewsCache = legacyReviewsCache.map((r) =>
         r.reviewId === safeId ? { ...r, helpfulCount: r.helpfulCount + 1 } : r
       );
+      writeCachedJson(LEGACY_REVIEWS_CACHE_KEY, legacyReviewsCache);
+    } else {
+      const cachedPrimary = readCachedJson<AppReviewRecord[]>(
+        PRIMARY_REVIEWS_CACHE_KEY,
+        PRIMARY_REVIEWS_CACHE_TTL_MS,
+        true
+      );
+      if (cachedPrimary) {
+        writeCachedJson(
+          PRIMARY_REVIEWS_CACHE_KEY,
+          cachedPrimary.map((r) =>
+            r.reviewId === safeId ? { ...r, helpfulCount: r.helpfulCount + 1 } : r
+          )
+        );
+      }
     }
     saveHelpfulVotedId(safeId);
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -394,19 +513,99 @@ function mapReviewDoc(
   };
 }
 
-export async function fetchRecentReviews(): Promise<AppReviewRecord[]> {
+async function fetchPrimaryRecentReviews(
+  force = false
+): Promise<AppReviewRecord[]> {
+  if (!force) {
+    const fresh = readCachedJson<AppReviewRecord[]>(
+      PRIMARY_REVIEWS_CACHE_KEY,
+      PRIMARY_REVIEWS_CACHE_TTL_MS
+    );
+    if (fresh) return fresh;
+  }
+
+  if (isProjectQuotaBlocked()) {
+    return (
+      readCachedJson<AppReviewRecord[]>(
+        PRIMARY_REVIEWS_CACHE_KEY,
+        PRIMARY_REVIEWS_CACHE_TTL_MS,
+        true
+      ) ?? []
+    );
+  }
+
+  const snap = await getDocs(
+    query(collection(db, 'app_reviews'), orderBy('createdAt', 'desc'), limit(30))
+  );
+  const mapped = snap.docs.map((docSnap) =>
+    mapReviewDoc(docSnap.id, docSnap.data() as Record<string, unknown>, 'primary')
+  );
+  writeCachedJson(PRIMARY_REVIEWS_CACHE_KEY, mapped);
+  return mapped;
+}
+
+async function fetchPrimaryReviewSummary(
+  force = false
+): Promise<ReviewSummaryData> {
+  if (!force) {
+    const fresh = readCachedJson<ReviewSummaryData>(
+      PRIMARY_SUMMARY_CACHE_KEY,
+      PRIMARY_REVIEWS_CACHE_TTL_MS
+    );
+    if (fresh) return fresh;
+  }
+
+  if (isProjectQuotaBlocked()) {
+    return (
+      readCachedJson<ReviewSummaryData>(
+        PRIMARY_SUMMARY_CACHE_KEY,
+        PRIMARY_REVIEWS_CACHE_TTL_MS,
+        true
+      ) ?? EMPTY_REVIEW_SUMMARY
+    );
+  }
+
+  const snap = await getDoc(doc(db, 'review_stats', 'summary'));
+  const summary: ReviewSummaryData = !snap.exists()
+    ? EMPTY_REVIEW_SUMMARY
+    : {
+        totalReviews: Number(snap.data().totalReviews ?? 0),
+        ratingSum: Number(snap.data().ratingSum ?? 0),
+        star1: Number(snap.data().star1 ?? 0),
+        star2: Number(snap.data().star2 ?? 0),
+        star3: Number(snap.data().star3 ?? 0),
+        star4: Number(snap.data().star4 ?? 0),
+        star5: Number(snap.data().star5 ?? 0),
+      };
+  writeCachedJson(PRIMARY_SUMMARY_CACHE_KEY, summary);
+  return summary;
+}
+
+export async function fetchRecentReviews(
+  force = true
+): Promise<AppReviewRecord[]> {
   const path = 'app_reviews';
   const [primaryRes, legacyRes] = await Promise.allSettled([
-    getDocs(query(collection(db, path), orderBy('createdAt', 'desc'), limit(30))),
-    fetchLegacyReviews(true),
+    fetchPrimaryRecentReviews(force),
+    fetchLegacyReviews(false),
   ]);
 
   const legacy = legacyRes.status === 'fulfilled' ? legacyRes.value : [];
   if (primaryRes.status === 'fulfilled') {
-    const primary = primaryRes.value.docs.map((docSnap) =>
-      mapReviewDoc(docSnap.id, docSnap.data() as Record<string, unknown>, 'primary')
-    );
-    return mergeReviewLists(primary, legacy);
+    return mergeReviewLists(primaryRes.value, legacy);
+  }
+
+  if (isQuotaExceededError(primaryRes.reason)) {
+    markProjectQuotaBlocked();
+    const stalePrimary =
+      readCachedJson<AppReviewRecord[]>(
+        PRIMARY_REVIEWS_CACHE_KEY,
+        PRIMARY_REVIEWS_CACHE_TTL_MS,
+        true
+      ) ?? [];
+    if (stalePrimary.length > 0 || legacy.length > 0) {
+      return mergeReviewLists(stalePrimary, legacy);
+    }
   }
 
   if (legacy.length > 0) {
@@ -421,49 +620,52 @@ export function subscribeToRecentReviews(
   onError?: (error: Error) => void
 ): Unsubscribe {
   const path = 'app_reviews';
-  let latestPrimary: AppReviewRecord[] = [];
-  let latestLegacy: AppReviewRecord[] = legacyReviewsCache ?? [];
   let active = true;
 
-  void fetchLegacyReviews().then((items) => {
-    if (!active) return;
-    latestLegacy = items;
-    onData(mergeReviewLists(latestPrimary, latestLegacy));
-  });
+  const cachedPrimary =
+    readCachedJson<AppReviewRecord[]>(
+      PRIMARY_REVIEWS_CACHE_KEY,
+      PRIMARY_REVIEWS_CACHE_TTL_MS,
+      true
+    ) ?? [];
+  const cachedLegacy = legacyReviewsCache ?? [];
+  if (cachedPrimary.length > 0 || cachedLegacy.length > 0) {
+    onData(mergeReviewLists(cachedPrimary, cachedLegacy));
+  }
 
-  const q = query(
-    collection(db, path),
-    orderBy('createdAt', 'desc'),
-    limit(30)
-  );
-  const unsub = onSnapshot(
-    q,
-    (snap) => {
-      latestPrimary = snap.docs.map((docSnap) =>
-        mapReviewDoc(
-          docSnap.id,
-          docSnap.data() as Record<string, unknown>,
-          'primary'
-        )
-      );
-      onData(mergeReviewLists(latestPrimary, latestLegacy));
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, path);
-      } catch (wrapped) {
-        if (onError) {
-          onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-          return;
-        }
-        throw wrapped;
+  void Promise.allSettled([
+    fetchPrimaryRecentReviews(false),
+    fetchLegacyReviews(false),
+  ]).then(([primaryRes, legacyRes]) => {
+    if (!active) return;
+    const legacy = legacyRes.status === 'fulfilled' ? legacyRes.value : cachedLegacy;
+    if (primaryRes.status === 'fulfilled') {
+      onData(mergeReviewLists(primaryRes.value, legacy));
+      return;
+    }
+
+    if (isQuotaExceededError(primaryRes.reason)) {
+      markProjectQuotaBlocked();
+      onData(mergeReviewLists(cachedPrimary, legacy));
+      return;
+    }
+
+    if (legacy.length > 0 || cachedPrimary.length > 0) {
+      onData(mergeReviewLists(cachedPrimary, legacy));
+      return;
+    }
+
+    try {
+      handleFirestoreError(primaryRes.reason, OperationType.LIST, path);
+    } catch (wrapped) {
+      if (onError) {
+        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
     }
-  );
+  });
 
   return () => {
     active = false;
-    unsub();
   };
 }
 
@@ -472,50 +674,51 @@ export function subscribeToReviewSummary(
   onError?: (error: Error) => void
 ): Unsubscribe {
   const path = 'review_stats/summary';
-  let latestPrimary: ReviewSummaryData = EMPTY_REVIEW_SUMMARY;
-  let latestLegacy: ReviewSummaryData = legacySummaryCache ?? EMPTY_REVIEW_SUMMARY;
   let active = true;
 
-  void fetchLegacyReviewSummary().then((summary) => {
-    if (!active) return;
-    latestLegacy = summary;
-    onData(mergeReviewSummaries(latestPrimary, latestLegacy));
-  });
+  const cachedPrimary =
+    readCachedJson<ReviewSummaryData>(
+      PRIMARY_SUMMARY_CACHE_KEY,
+      PRIMARY_REVIEWS_CACHE_TTL_MS,
+      true
+    ) ?? EMPTY_REVIEW_SUMMARY;
+  const cachedLegacy = legacySummaryCache ?? EMPTY_REVIEW_SUMMARY;
+  if (cachedPrimary.totalReviews > 0 || cachedLegacy.totalReviews > 0) {
+    onData(mergeReviewSummaries(cachedPrimary, cachedLegacy));
+  }
 
-  const unsub = onSnapshot(
-    doc(db, 'review_stats', 'summary'),
-    (snap) => {
-      if (!snap.exists()) {
-        latestPrimary = EMPTY_REVIEW_SUMMARY;
-      } else {
-        const d = snap.data();
-        latestPrimary = {
-          totalReviews: Number(d.totalReviews ?? 0),
-          ratingSum: Number(d.ratingSum ?? 0),
-          star1: Number(d.star1 ?? 0),
-          star2: Number(d.star2 ?? 0),
-          star3: Number(d.star3 ?? 0),
-          star4: Number(d.star4 ?? 0),
-          star5: Number(d.star5 ?? 0),
-        };
-      }
-      onData(mergeReviewSummaries(latestPrimary, latestLegacy));
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.GET, path);
-      } catch (wrapped) {
-        if (onError) {
-          onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-          return;
-        }
-        throw wrapped;
+  void Promise.allSettled([
+    fetchPrimaryReviewSummary(false),
+    fetchLegacyReviewSummary(false),
+  ]).then(([primaryRes, legacyRes]) => {
+    if (!active) return;
+    const legacy = legacyRes.status === 'fulfilled' ? legacyRes.value : cachedLegacy;
+    if (primaryRes.status === 'fulfilled') {
+      onData(mergeReviewSummaries(primaryRes.value, legacy));
+      return;
+    }
+
+    if (isQuotaExceededError(primaryRes.reason)) {
+      markProjectQuotaBlocked();
+      onData(mergeReviewSummaries(cachedPrimary, legacy));
+      return;
+    }
+
+    if (legacy.totalReviews > 0 || cachedPrimary.totalReviews > 0) {
+      onData(mergeReviewSummaries(cachedPrimary, legacy));
+      return;
+    }
+
+    try {
+      handleFirestoreError(primaryRes.reason, OperationType.GET, path);
+    } catch (wrapped) {
+      if (onError) {
+        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
       }
     }
-  );
+  });
 
   return () => {
     active = false;
-    unsub();
   };
 }

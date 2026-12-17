@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Activity,
@@ -57,7 +57,10 @@ import {
   type PortalConfigData,
 } from '../lib/admin';
 import {
+  fetchActivityCounts,
+  getCachedAnalyticsSnapshot,
   getTodayDateKey,
+  isQuotaExceededError,
   type ActivityCountsData,
   type AnalyticsOverviewData,
   type DailyStatsData,
@@ -149,10 +152,15 @@ export function AdminPanel({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Analytics state
-  const [overview, setOverview] = useState<AnalyticsOverviewData>({
-    totalDownloads: 0,
-    uniqueDevices: 0,
-  });
+  const [overview, setOverview] = useState<AnalyticsOverviewData>(
+    () =>
+      getCachedAnalyticsSnapshot()?.overview ?? {
+        totalDownloads: 0,
+        uniqueDevices: 0,
+      }
+  );
+  const [adminActivity, setAdminActivity] =
+    useState<ActivityCountsData>(activity);
   const [dailyHistory, setDailyHistory] = useState<DailyStatsData[]>([]);
   const [chartMetric, setChartMetric] = useState<DailyMetricKey>('downloads');
   const [chartRange, setChartRange] = useState<7 | 14 | 30>(14);
@@ -167,7 +175,7 @@ export function AdminPanel({
   >('all');
   const [releaseStatsMap, setReleaseStatsMap] = useState<
     Record<string, number>
-  >({});
+  >(() => getCachedAnalyticsSnapshot()?.releaseStatsMap ?? {});
 
   // Counters editor state
   const [editTotalDownloads, setEditTotalDownloads] = useState<string>('0');
@@ -270,6 +278,13 @@ export function AdminPanel({
     setTvApkOverrideUrl(portalConfig.tvApkOverrideUrl);
   }, [portalConfig]);
 
+  const mobileReleasesRef = useRef(mobileReleases);
+  mobileReleasesRef.current = mobileReleases;
+  const tvReleasesRef = useRef(tvReleases);
+  tvReleasesRef.current = tvReleases;
+  const onPortalConfigSavedRef = useRef(onPortalConfigSaved);
+  onPortalConfigSavedRef.current = onPortalConfigSaved;
+
   const loadAllAdminData = useCallback(
     async (targetSource: 'primary' | 'legacy' = dataSource) => {
       if (!adminStatus?.isAdmin) return;
@@ -286,24 +301,28 @@ export function AdminPanel({
           releaseRes,
           reviewsRes,
           configRes,
+          activityRes,
         ] = await Promise.allSettled([
           fetchOverviewForAdmin(targetSource),
-          fetchDailyStatsHistory(30, targetSource),
+          fetchDailyStatsHistory(14, targetSource),
           fetchPlatformBreakdown(targetSource),
           fetchRecentDevices(40, targetSource),
           fetchAdminDownloadEvents(20, targetSource),
           fetchReleaseStatsForAdmin(targetSource),
           fetchAdminReviews(30),
           fetchPortalConfig(),
+          fetchActivityCounts(),
         ]);
 
         const warnings: string[] = [];
+        let quotaHit = false;
 
         if (overviewRes.status === 'fulfilled') {
           setOverview(overviewRes.value);
           setEditTotalDownloads(String(overviewRes.value.totalDownloads));
           setEditUniqueDevices(String(overviewRes.value.uniqueDevices));
         } else {
+          if (isQuotaExceededError(overviewRes.reason)) quotaHit = true;
           warnings.push(`Overview: ${parseErrorMessage(overviewRes.reason)}`);
         }
 
@@ -318,59 +337,70 @@ export function AdminPanel({
             setEditDailyActiveDevices(String(todayEntry.activeDevices));
           }
         } else {
+          if (isQuotaExceededError(dailyRes.reason)) quotaHit = true;
           warnings.push(`Daily stats: ${parseErrorMessage(dailyRes.reason)}`);
         }
 
         if (platformRes.status === 'fulfilled') {
           setPlatformBreakdown(platformRes.value);
+        } else if (isQuotaExceededError(platformRes.reason)) {
+          quotaHit = true;
         }
 
         if (devicesRes.status === 'fulfilled') {
           setRecentDevices(devicesRes.value);
+        } else if (isQuotaExceededError(devicesRes.reason)) {
+          quotaHit = true;
         }
 
         if (eventsRes.status === 'fulfilled') {
           setEvents(eventsRes.value);
+        } else if (isQuotaExceededError(eventsRes.reason)) {
+          quotaHit = true;
+        }
+
+        if (activityRes.status === 'fulfilled') {
+          setAdminActivity(activityRes.value);
         }
 
         if (releaseRes.status === 'fulfilled') {
           setReleaseStatsMap(releaseRes.value);
           const nextEdits: Record<string, string> = {};
-          for (const rel of mobileReleases) {
+          for (const rel of mobileReleasesRef.current) {
             nextEdits[rel.tag] = String(releaseRes.value[rel.tag] ?? 0);
           }
-          for (const rel of tvReleases) {
+          for (const rel of tvReleasesRef.current) {
             const tvTag = getTvTrackTag(rel.tag);
             nextEdits[tvTag] = String(releaseRes.value[tvTag] ?? 0);
           }
           setReleaseEdits(nextEdits);
+        } else if (isQuotaExceededError(releaseRes.reason)) {
+          quotaHit = true;
         }
 
         if (reviewsRes.status === 'fulfilled') {
           setAdminReviews(reviewsRes.value);
         } else {
+          if (isQuotaExceededError(reviewsRes.reason)) quotaHit = true;
           warnings.push(`Reviews: ${parseErrorMessage(reviewsRes.reason)}`);
         }
 
         if (configRes.status === 'fulfilled') {
-          onPortalConfigSaved(configRes.value);
+          onPortalConfigSavedRef.current(configRes.value);
         }
 
-        if (warnings.length > 0) {
+        if (quotaHit) {
+          setPanelError(
+            'Firestore daily free-tier read quota is currently reached. Showing cached stats where available; quota resets daily at midnight Pacific.'
+          );
+        } else if (warnings.length > 0) {
           setPanelError(warnings[0]);
         }
       } finally {
         setLoadingData(false);
       }
     },
-    [
-      adminStatus?.isAdmin,
-      dataSource,
-      editDateKey,
-      mobileReleases,
-      tvReleases,
-      onPortalConfigSaved,
-    ]
+    [adminStatus?.isAdmin, dataSource, editDateKey]
   );
 
   useEffect(() => {
@@ -557,7 +587,7 @@ export function AdminPanel({
       exportedAt: new Date().toISOString(),
       source: dataSource,
       overview,
-      activity,
+      activity: adminActivity,
       platformBreakdown,
       dailyHistory,
       releaseStatsMap,
@@ -1052,13 +1082,13 @@ export function AdminPanel({
               },
               {
                 label: 'Active Now (5m)',
-                value: activity.activeNow.toLocaleString(),
+                value: adminActivity.activeNow.toLocaleString(),
                 sub: 'Live heartbeat',
                 color: 'text-[#34D399]',
               },
               {
                 label: 'Active 24h',
-                value: activity.active24h.toLocaleString(),
+                value: adminActivity.active24h.toLocaleString(),
                 sub: 'Unique in 24h',
                 color: 'text-white',
               },

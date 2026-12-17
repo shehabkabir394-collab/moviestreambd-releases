@@ -264,8 +264,7 @@ export default function App() {
   const [portalConfig, setPortalConfig] = useState<PortalConfigData>(
     getCachedPortalConfig
   );
-  const [hasAppliedDefaultEdition, setHasAppliedDefaultEdition] =
-    useState<boolean>(false);
+  const hasAppliedDefaultEditionRef = useRef<boolean>(false);
 
   const [todayKey] = useState<string>(() => getTodayDateKey());
   const [activity, setActivity] = useState<ActivityCountsData>(
@@ -293,6 +292,9 @@ export default function App() {
     async (options?: { force?: boolean; includeDetails?: boolean }) => {
       const force = options?.force ?? false;
       const includeDetails = options?.includeDetails ?? false;
+      if (!includeDetails) {
+        return;
+      }
       const cached = getCachedAnalyticsSnapshot();
 
       if (
@@ -392,9 +394,9 @@ export default function App() {
     void fetchPortalConfig().then((cfg) => {
       if (!active) return;
       setPortalConfig(cfg);
-      if (!hasAppliedDefaultEdition) {
+      if (!hasAppliedDefaultEditionRef.current) {
         setEdition(cfg.defaultEdition);
-        setHasAppliedDefaultEdition(true);
+        hasAppliedDefaultEditionRef.current = true;
       }
     });
 
@@ -418,11 +420,7 @@ export default function App() {
     window.addEventListener('hashchange', handleHashChange);
     window.addEventListener('keydown', handleKeyDown);
 
-    registerDeviceHeartbeat()
-      .catch(() => {})
-      .finally(() => {
-        void refreshAnalyticsSnapshots({ includeDetails: false });
-      });
+    void registerDeviceHeartbeat().catch(() => {});
 
     return () => {
       active = false;
@@ -432,25 +430,40 @@ export default function App() {
       window.removeEventListener('hashchange', handleHashChange);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [todayKey, refreshAnalyticsSnapshots, hasAppliedDefaultEdition]);
+  }, []);
 
   const handleTrackDownload = useCallback(
     (tag: string, source: DownloadSource) => {
-      void recordApkDownload(tag, source)
-        .then(() => refreshAnalyticsSnapshots({ force: true }))
-        .catch(() => {});
+      void recordApkDownload(tag, source).catch(() => {});
     },
-    [refreshAnalyticsSnapshots]
+    []
   );
 
   const handleSubmitReview = useCallback(async (input: SubmitReviewInput) => {
-    await submitAppReview(input);
+    const created = await submitAppReview(input);
+    setReviews((prev) => [created, ...prev].slice(0, 30));
+    setReviewSummary((prev) => ({
+      totalReviews: prev.totalReviews + 1,
+      ratingSum: prev.ratingSum + created.rating,
+      star1: prev.star1 + (created.rating === 1 ? 1 : 0),
+      star2: prev.star2 + (created.rating === 2 ? 1 : 0),
+      star3: prev.star3 + (created.rating === 3 ? 1 : 0),
+      star4: prev.star4 + (created.rating === 4 ? 1 : 0),
+      star5: prev.star5 + (created.rating === 5 ? 1 : 0),
+    }));
     setReviewsSyncError(null);
   }, []);
 
   const handleMarkHelpful = useCallback(async (reviewId: string) => {
     await markReviewHelpful(reviewId);
     setHelpfulVotedIds(getHelpfulVotedIds());
+    setReviews((prev) =>
+      prev.map((r) =>
+        r.reviewId === reviewId
+          ? { ...r, helpfulCount: r.helpfulCount + 1 }
+          : r
+      )
+    );
   }, []);
 
   const parseGitHubPayload = useCallback(

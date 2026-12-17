@@ -66,8 +66,8 @@ export interface DownloadEventRecord {
 const DEVICE_ID_STORAGE_KEY = 'msbd_device_id';
 const HEARTBEAT_STORAGE_KEY = 'msbd_last_heartbeat_at';
 const ANALYTICS_CACHE_STORAGE_KEY = 'msbd_analytics_snapshot_v1';
-const HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000;
-export const ANALYTICS_CACHE_TTL_MS = 2 * 60 * 1000;
+const HEARTBEAT_INTERVAL_MS = 30 * 60 * 1000;
+export const ANALYTICS_CACHE_TTL_MS = 5 * 60 * 1000;
 const RELEASE_TAG_REGEX = /^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9._-]+)?$/;
 
 export interface CachedAnalyticsSnapshot {
@@ -100,15 +100,37 @@ export function getCachedAnalyticsSnapshot(): CachedAnalyticsSnapshot | null {
 }
 
 const LEGACY_QUOTA_COOLDOWN_KEY = 'msbd_legacy_quota_until';
-const LEGACY_QUOTA_COOLDOWN_MS = 10 * 60 * 1000;
+const LEGACY_QUOTA_COOLDOWN_MS = 30 * 60 * 1000;
+const PROJECT_QUOTA_COOLDOWN_KEY = 'msbd_project_quota_until';
+const PROJECT_QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
 const LEGACY_BASELINE_OVERVIEW: AnalyticsOverviewData = {
   totalDownloads: 423,
   uniqueDevices: 473,
 };
 
+export function isProjectQuotaBlocked(): boolean {
+  try {
+    const until = Number(localStorage.getItem(PROJECT_QUOTA_COOLDOWN_KEY) || '0');
+    return Number.isFinite(until) && Date.now() < until;
+  } catch {
+    return false;
+  }
+}
+
+export function markProjectQuotaBlocked(): void {
+  try {
+    localStorage.setItem(
+      PROJECT_QUOTA_COOLDOWN_KEY,
+      String(Date.now() + PROJECT_QUOTA_COOLDOWN_MS)
+    );
+  } catch {
+    // Ignore storage failures
+  }
+}
+
 function isLegacyQuotaBlocked(): boolean {
   try {
-    const until = Number(sessionStorage.getItem(LEGACY_QUOTA_COOLDOWN_KEY) || '0');
+    const until = Number(localStorage.getItem(LEGACY_QUOTA_COOLDOWN_KEY) || '0');
     return Number.isFinite(until) && Date.now() < until;
   } catch {
     return false;
@@ -117,7 +139,7 @@ function isLegacyQuotaBlocked(): boolean {
 
 function markLegacyQuotaBlocked(): void {
   try {
-    sessionStorage.setItem(
+    localStorage.setItem(
       LEGACY_QUOTA_COOLDOWN_KEY,
       String(Date.now() + LEGACY_QUOTA_COOLDOWN_MS)
     );
@@ -132,11 +154,22 @@ async function runWithAnalyticsFallback<T>(
   if (!isLegacyQuotaBlocked()) {
     try {
       return await operation(analyticsDb, false);
-    } catch {
-      markLegacyQuotaBlocked();
+    } catch (err) {
+      if (isQuotaExceededError(err)) {
+        markLegacyQuotaBlocked();
+      } else {
+        markLegacyQuotaBlocked();
+      }
     }
   }
-  return operation(primaryDb, true);
+  try {
+    return await operation(primaryDb, true);
+  } catch (err) {
+    if (isQuotaExceededError(err)) {
+      markProjectQuotaBlocked();
+    }
+    throw err;
+  }
 }
 
 export function saveCachedAnalyticsSnapshot(
@@ -216,6 +249,10 @@ let heartbeatInFlight: Promise<void> | null = null;
 export async function registerDeviceHeartbeat(force = false): Promise<void> {
   if (heartbeatInFlight) {
     return heartbeatInFlight;
+  }
+
+  if (isProjectQuotaBlocked()) {
+    return;
   }
 
   const now = Date.now();
@@ -466,6 +503,12 @@ export async function fetchOverviewAndDailyStats(dateKey: string): Promise<{
   overview: AnalyticsOverviewData;
   dailyStats: DailyStatsData;
 }> {
+  if (isProjectQuotaBlocked()) {
+    const cached = getCachedAnalyticsSnapshot();
+    if (cached?.overview && cached?.dailyStats) {
+      return { overview: cached.overview, dailyStats: cached.dailyStats };
+    }
+  }
   try {
     return await runWithAnalyticsFallback(async (targetDb, isFallback) => {
       const [overviewSnap, dailySnap] = await Promise.all([
@@ -503,6 +546,13 @@ export async function fetchOverviewAndDailyStats(dateKey: string): Promise<{
       return { overview, dailyStats };
     });
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+      const cached = getCachedAnalyticsSnapshot();
+      if (cached?.overview && cached?.dailyStats) {
+        return { overview: cached.overview, dailyStats: cached.dailyStats };
+      }
+    }
     handleFirestoreError(
       error,
       OperationType.GET,
@@ -579,6 +629,9 @@ export function subscribeToDailyStats(
 }
 
 export async function fetchActivityCounts(): Promise<ActivityCountsData> {
+  if (isProjectQuotaBlocked()) {
+    return getCachedAnalyticsSnapshot()?.activity ?? { activeNow: 0, active24h: 0 };
+  }
   const path = 'devices';
   const now = Date.now();
   const fiveMinutesAgo = Timestamp.fromMillis(now - 5 * 60 * 1000);
@@ -602,11 +655,19 @@ export async function fetchActivityCounts(): Promise<ActivityCountsData> {
       };
     });
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+      const cached = getCachedAnalyticsSnapshot()?.activity;
+      if (cached) return cached;
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
 export async function fetchReleaseStatsMap(): Promise<Record<string, number>> {
+  if (isProjectQuotaBlocked()) {
+    return getCachedAnalyticsSnapshot()?.releaseStatsMap ?? {};
+  }
   const path = 'release_stats';
   try {
     return await runWithAnalyticsFallback(async (targetDb) => {
@@ -621,6 +682,11 @@ export async function fetchReleaseStatsMap(): Promise<Record<string, number>> {
       return map;
     });
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+      const cached = getCachedAnalyticsSnapshot()?.releaseStatsMap;
+      if (cached) return cached;
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -628,6 +694,9 @@ export async function fetchReleaseStatsMap(): Promise<Record<string, number>> {
 export async function fetchRecentDownloadEvents(): Promise<
   DownloadEventRecord[]
 > {
+  if (isProjectQuotaBlocked()) {
+    return getCachedAnalyticsSnapshot()?.recentEvents ?? [];
+  }
   const path = 'download_events';
   try {
     return await runWithAnalyticsFallback(async (targetDb) => {
@@ -651,6 +720,11 @@ export async function fetchRecentDownloadEvents(): Promise<
       });
     });
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+      const cached = getCachedAnalyticsSnapshot()?.recentEvents;
+      if (cached) return cached;
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
