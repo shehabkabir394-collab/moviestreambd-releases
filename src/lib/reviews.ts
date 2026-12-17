@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   increment,
   limit,
@@ -13,7 +14,12 @@ import {
   updateDoc,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  db,
+  handleFirestoreError,
+  legacyReviewsDb,
+  OperationType,
+} from './firebase';
 import {
   detectPlatform,
   getOrCreateDeviceId,
@@ -31,6 +37,7 @@ export interface AppReviewRecord {
   platform: ClientPlatform;
   helpfulCount: number;
   createdAtMs: number;
+  sourceDb?: 'primary' | 'legacy';
 }
 
 export interface ReviewSummaryData {
@@ -254,13 +261,112 @@ export async function submitAppReview(
   }
 }
 
+const legacyReviewIds = new Set<string>();
+let legacyReviewsCache: AppReviewRecord[] | null = null;
+let legacySummaryCache: ReviewSummaryData | null = null;
+
+function mergeReviewLists(
+  primary: AppReviewRecord[],
+  legacy: AppReviewRecord[]
+): AppReviewRecord[] {
+  const byId = new Map<string, AppReviewRecord>();
+  for (const r of legacy) {
+    byId.set(r.reviewId, { ...r, sourceDb: 'legacy' });
+  }
+  for (const r of primary) {
+    byId.set(r.reviewId, { ...r, sourceDb: 'primary' });
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => b.createdAtMs - a.createdAtMs)
+    .slice(0, 30);
+}
+
+function mergeReviewSummaries(
+  primary: ReviewSummaryData,
+  legacy: ReviewSummaryData
+): ReviewSummaryData {
+  return {
+    totalReviews: primary.totalReviews + legacy.totalReviews,
+    ratingSum: primary.ratingSum + legacy.ratingSum,
+    star1: primary.star1 + legacy.star1,
+    star2: primary.star2 + legacy.star2,
+    star3: primary.star3 + legacy.star3,
+    star4: primary.star4 + legacy.star4,
+    star5: primary.star5 + legacy.star5,
+  };
+}
+
+export async function fetchLegacyReviews(
+  force = false
+): Promise<AppReviewRecord[]> {
+  if (!force && legacyReviewsCache) {
+    return legacyReviewsCache;
+  }
+  try {
+    const q = query(
+      collection(legacyReviewsDb, 'app_reviews'),
+      orderBy('createdAt', 'desc'),
+      limit(30)
+    );
+    const snap = await getDocs(q);
+    const mapped = snap.docs.map((docSnap) => {
+      const rec = mapReviewDoc(
+        docSnap.id,
+        docSnap.data() as Record<string, unknown>,
+        'legacy'
+      );
+      legacyReviewIds.add(rec.reviewId);
+      return rec;
+    });
+    legacyReviewsCache = mapped;
+    return mapped;
+  } catch {
+    return legacyReviewsCache ?? [];
+  }
+}
+
+async function fetchLegacyReviewSummary(
+  force = false
+): Promise<ReviewSummaryData> {
+  if (!force && legacySummaryCache) {
+    return legacySummaryCache;
+  }
+  try {
+    const snap = await getDoc(doc(legacyReviewsDb, 'review_stats', 'summary'));
+    if (!snap.exists()) {
+      legacySummaryCache = EMPTY_REVIEW_SUMMARY;
+      return EMPTY_REVIEW_SUMMARY;
+    }
+    const d = snap.data();
+    const summary: ReviewSummaryData = {
+      totalReviews: Number(d.totalReviews ?? 0),
+      ratingSum: Number(d.ratingSum ?? 0),
+      star1: Number(d.star1 ?? 0),
+      star2: Number(d.star2 ?? 0),
+      star3: Number(d.star3 ?? 0),
+      star4: Number(d.star4 ?? 0),
+      star5: Number(d.star5 ?? 0),
+    };
+    legacySummaryCache = summary;
+    return summary;
+  } catch {
+    return legacySummaryCache ?? EMPTY_REVIEW_SUMMARY;
+  }
+}
+
 export async function markReviewHelpful(reviewId: string): Promise<void> {
   const safeId = sanitizeId(reviewId, 64);
   const path = `app_reviews/${safeId}`;
+  const targetDb = legacyReviewIds.has(safeId) ? legacyReviewsDb : db;
   try {
-    await updateDoc(doc(db, 'app_reviews', safeId), {
+    await updateDoc(doc(targetDb, 'app_reviews', safeId), {
       helpfulCount: increment(1),
     });
+    if (legacyReviewIds.has(safeId) && legacyReviewsCache) {
+      legacyReviewsCache = legacyReviewsCache.map((r) =>
+        r.reviewId === safeId ? { ...r, helpfulCount: r.helpfulCount + 1 } : r
+      );
+    }
     saveHelpfulVotedId(safeId);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -269,7 +375,8 @@ export async function markReviewHelpful(reviewId: string): Promise<void> {
 
 function mapReviewDoc(
   id: string,
-  d: Record<string, unknown>
+  d: Record<string, unknown>,
+  sourceDb: 'primary' | 'legacy' = 'primary'
 ): AppReviewRecord {
   const ts = d.createdAt as Timestamp | undefined;
   return {
@@ -283,24 +390,30 @@ function mapReviewDoc(
     helpfulCount: Math.max(0, Number(d.helpfulCount ?? 0)),
     createdAtMs:
       ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now(),
+    sourceDb,
   };
 }
 
 export async function fetchRecentReviews(): Promise<AppReviewRecord[]> {
   const path = 'app_reviews';
-  try {
-    const q = query(
-      collection(db, path),
-      orderBy('createdAt', 'desc'),
-      limit(30)
+  const [primaryRes, legacyRes] = await Promise.allSettled([
+    getDocs(query(collection(db, path), orderBy('createdAt', 'desc'), limit(30))),
+    fetchLegacyReviews(true),
+  ]);
+
+  const legacy = legacyRes.status === 'fulfilled' ? legacyRes.value : [];
+  if (primaryRes.status === 'fulfilled') {
+    const primary = primaryRes.value.docs.map((docSnap) =>
+      mapReviewDoc(docSnap.id, docSnap.data() as Record<string, unknown>, 'primary')
     );
-    const snap = await getDocs(q);
-    return snap.docs.map((docSnap) =>
-      mapReviewDoc(docSnap.id, docSnap.data() as Record<string, unknown>)
-    );
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+    return mergeReviewLists(primary, legacy);
   }
+
+  if (legacy.length > 0) {
+    return legacy;
+  }
+
+  handleFirestoreError(primaryRes.reason, OperationType.LIST, path);
 }
 
 export function subscribeToRecentReviews(
@@ -308,19 +421,32 @@ export function subscribeToRecentReviews(
   onError?: (error: Error) => void
 ): Unsubscribe {
   const path = 'app_reviews';
+  let latestPrimary: AppReviewRecord[] = [];
+  let latestLegacy: AppReviewRecord[] = legacyReviewsCache ?? [];
+  let active = true;
+
+  void fetchLegacyReviews().then((items) => {
+    if (!active) return;
+    latestLegacy = items;
+    onData(mergeReviewLists(latestPrimary, latestLegacy));
+  });
+
   const q = query(
     collection(db, path),
     orderBy('createdAt', 'desc'),
     limit(30)
   );
-  return onSnapshot(
+  const unsub = onSnapshot(
     q,
     (snap) => {
-      onData(
-        snap.docs.map((docSnap) =>
-          mapReviewDoc(docSnap.id, docSnap.data() as Record<string, unknown>)
+      latestPrimary = snap.docs.map((docSnap) =>
+        mapReviewDoc(
+          docSnap.id,
+          docSnap.data() as Record<string, unknown>,
+          'primary'
         )
       );
+      onData(mergeReviewLists(latestPrimary, latestLegacy));
     },
     (error) => {
       try {
@@ -334,6 +460,11 @@ export function subscribeToRecentReviews(
       }
     }
   );
+
+  return () => {
+    active = false;
+    unsub();
+  };
 }
 
 export function subscribeToReviewSummary(
@@ -341,23 +472,34 @@ export function subscribeToReviewSummary(
   onError?: (error: Error) => void
 ): Unsubscribe {
   const path = 'review_stats/summary';
-  return onSnapshot(
+  let latestPrimary: ReviewSummaryData = EMPTY_REVIEW_SUMMARY;
+  let latestLegacy: ReviewSummaryData = legacySummaryCache ?? EMPTY_REVIEW_SUMMARY;
+  let active = true;
+
+  void fetchLegacyReviewSummary().then((summary) => {
+    if (!active) return;
+    latestLegacy = summary;
+    onData(mergeReviewSummaries(latestPrimary, latestLegacy));
+  });
+
+  const unsub = onSnapshot(
     doc(db, 'review_stats', 'summary'),
     (snap) => {
       if (!snap.exists()) {
-        onData(EMPTY_REVIEW_SUMMARY);
-        return;
+        latestPrimary = EMPTY_REVIEW_SUMMARY;
+      } else {
+        const d = snap.data();
+        latestPrimary = {
+          totalReviews: Number(d.totalReviews ?? 0),
+          ratingSum: Number(d.ratingSum ?? 0),
+          star1: Number(d.star1 ?? 0),
+          star2: Number(d.star2 ?? 0),
+          star3: Number(d.star3 ?? 0),
+          star4: Number(d.star4 ?? 0),
+          star5: Number(d.star5 ?? 0),
+        };
       }
-      const d = snap.data();
-      onData({
-        totalReviews: Number(d.totalReviews ?? 0),
-        ratingSum: Number(d.ratingSum ?? 0),
-        star1: Number(d.star1 ?? 0),
-        star2: Number(d.star2 ?? 0),
-        star3: Number(d.star3 ?? 0),
-        star4: Number(d.star4 ?? 0),
-        star5: Number(d.star5 ?? 0),
-      });
+      onData(mergeReviewSummaries(latestPrimary, latestLegacy));
     },
     (error) => {
       try {
@@ -371,4 +513,9 @@ export function subscribeToReviewSummary(
       }
     }
   );
+
+  return () => {
+    active = false;
+    unsub();
+  };
 }

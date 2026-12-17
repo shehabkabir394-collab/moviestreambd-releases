@@ -2051,6 +2051,11 @@ export function AdminPanel({
                           <span className="text-xs text-zinc-500">
                             {review.platform} · {formatDateTime(review.createdAtMs)}
                           </span>
+                          {review.sourceDb === 'legacy' ? (
+                            <span className="rounded border border-cyan-400/30 bg-cyan-400/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200">
+                              Legacy
+                            </span>
+                          ) : null}
                         </div>
                         <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
                           {review.comment}
@@ -2061,7 +2066,11 @@ export function AdminPanel({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        {isConfirming ? (
+                        {review.sourceDb === 'legacy' ? (
+                          <span className="rounded-lg border border-white/10 bg-[#09090B] px-2.5 py-1.5 text-[11px] text-zinc-400">
+                            Legacy Archive
+                          </span>
+                        ) : isConfirming ? (
                           <>
                             <button
                               type="button"

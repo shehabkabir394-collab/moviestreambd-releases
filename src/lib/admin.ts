@@ -35,7 +35,11 @@ import {
   type DownloadEventRecord,
   type DownloadSource,
 } from './analytics';
-import { APP_VERSION_PATTERN, type AppReviewRecord } from './reviews';
+import {
+  APP_VERSION_PATTERN,
+  fetchLegacyReviews,
+  type AppReviewRecord,
+} from './reviews';
 import type { AppEdition } from '../data/releases';
 
 export const OWNER_ADMIN_EMAILS = [
@@ -419,7 +423,7 @@ export async function updateReleaseStatCount(
   }
 }
 
-export async function fetchAdminReviews(
+async function fetchPrimaryAdminReviews(
   maxCount = 30
 ): Promise<AppReviewRecord[]> {
   const path = 'app_reviews';
@@ -445,11 +449,37 @@ export async function fetchAdminReviews(
         helpfulCount: Math.max(0, Number(d.helpfulCount ?? 0)),
         createdAtMs:
           ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now(),
+        sourceDb: 'primary',
       };
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
+}
+
+export async function fetchAdminReviews(
+  maxCount = 30
+): Promise<AppReviewRecord[]> {
+  const clamped = Math.min(30, Math.max(1, Math.round(maxCount)));
+  const [primaryRes, legacyRes] = await Promise.allSettled([
+    fetchPrimaryAdminReviews(clamped),
+    fetchLegacyReviews(true),
+  ]);
+  const primary = primaryRes.status === 'fulfilled' ? primaryRes.value : [];
+  const legacy = legacyRes.status === 'fulfilled' ? legacyRes.value : [];
+  if (primaryRes.status === 'rejected' && legacy.length === 0) {
+    throw primaryRes.reason;
+  }
+  const byId = new Map<string, AppReviewRecord>();
+  for (const r of legacy) {
+    byId.set(r.reviewId, { ...r, sourceDb: 'legacy' });
+  }
+  for (const r of primary) {
+    byId.set(r.reviewId, { ...r, sourceDb: 'primary' });
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => b.createdAtMs - a.createdAtMs)
+    .slice(0, clamped);
 }
 
 export async function deleteReviewWithSummaryUpdate(
@@ -518,7 +548,7 @@ export async function deleteReviewWithSummaryUpdate(
 export async function recalculateReviewSummary(): Promise<void> {
   const path = 'review_stats/summary';
   try {
-    const reviews = await fetchAdminReviews(30);
+    const reviews = await fetchPrimaryAdminReviews(30);
     let star1 = 0;
     let star2 = 0;
     let star3 = 0;

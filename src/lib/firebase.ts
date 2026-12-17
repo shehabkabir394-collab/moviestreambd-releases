@@ -3,6 +3,7 @@ import { getAuth } from 'firebase/auth';
 import { doc, getDocFromServer, initializeFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import analyticsFirebaseConfig from '../../analytics-firebase-config.json';
+import legacyReviewsFirebaseConfig from '../../legacy-reviews-firebase-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = initializeFirestore(
@@ -21,6 +22,18 @@ export const analyticsDb = initializeFirestore(
     experimentalForceLongPolling: true,
   },
   analyticsFirebaseConfig.firestoreDatabaseId
+);
+
+const legacyReviewsApp = initializeApp(
+  legacyReviewsFirebaseConfig,
+  'reviews-legacy'
+);
+export const legacyReviewsDb = initializeFirestore(
+  legacyReviewsApp,
+  {
+    experimentalForceLongPolling: true,
+  },
+  legacyReviewsFirebaseConfig.firestoreDatabaseId
 );
 
 export enum OperationType {
