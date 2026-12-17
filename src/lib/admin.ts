@@ -818,17 +818,27 @@ export async function savePortalConfig(input: {
 
   const idToken = await user.getIdToken();
   let apiErrorMessage: string | null = null;
+  let apiFailureDetail = '';
   let shouldFallbackToFirestore = false;
 
-  try {
-    const res = await fetch('./api/portal-config', {
+  const postToApi = async (endpoint: string) =>
+    fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Firebase-Auth': idToken,
       },
-      body: JSON.stringify(requestBody),
+      body: JSON.stringify({ ...requestBody, idToken }),
     });
+
+  try {
+    let res = await postToApi('./api/portal-config');
+    if (
+      res.status === 404 &&
+      typeof window !== 'undefined' &&
+      window.location.pathname !== '/'
+    ) {
+      res = await postToApi('/api/portal-config');
+    }
 
     const ct = res.headers.get('content-type') || '';
     if (res.ok && ct.includes('application/json')) {
@@ -854,14 +864,18 @@ export async function savePortalConfig(input: {
       } catch {
         // Ignore parse error
       }
+      apiFailureDetail = `API HTTP ${res.status}${apiErrorMessage ? `: ${apiErrorMessage}` : ''}`;
       if (res.status >= 500) {
         shouldFallbackToFirestore = true;
       }
     } else {
+      apiFailureDetail = `API HTTP ${res.status || 'non-JSON'}`;
       // Static host (e.g. GitHub Pages) or proxy returned HTML 404/405
       shouldFallbackToFirestore = true;
     }
-  } catch {
+  } catch (fetchErr) {
+    apiFailureDetail =
+      fetchErr instanceof Error ? fetchErr.message : 'Network error';
     shouldFallbackToFirestore = true;
   }
 
@@ -869,7 +883,17 @@ export async function savePortalConfig(input: {
     throw new Error(apiErrorMessage);
   }
 
-  const saved = await savePortalConfigToFirestore(user, requestBody);
-  writeCachedPortalConfig(saved);
-  return saved;
+  try {
+    const saved = await savePortalConfigToFirestore(user, requestBody);
+    writeCachedPortalConfig(saved);
+    return saved;
+  } catch (fsErr) {
+    const fsMsg = fsErr instanceof Error ? fsErr.message : String(fsErr);
+    if (fsMsg.includes('Missing or insufficient permissions')) {
+      throw new Error(
+        `Cannot save portal settings (${apiFailureDetail || 'API unavailable'}, and Firestore portal_config rule is not published). Open the app from the AI Studio server URL instead of a static host.`
+      );
+    }
+    throw fsErr;
+  }
 }

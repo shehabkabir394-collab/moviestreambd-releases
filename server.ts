@@ -792,17 +792,19 @@ async function startServer() {
   });
 
   app.post('/api/portal-config', async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
     const rawAuthToken =
+      (typeof body.idToken === 'string' ? body.idToken : undefined) ||
       (typeof req.headers['x-firebase-auth'] === 'string'
         ? req.headers['x-firebase-auth']
-        : undefined) || req.headers.authorization;
+        : undefined) ||
+      req.headers.authorization;
     const admin = await verifyAdminFirebaseToken(rawAuthToken);
     if (!admin) {
       res.status(403).json({ ok: false, error: 'Verified administrator token required' });
       return;
     }
 
-    const body = (req.body ?? {}) as Record<string, unknown>;
     const bannerEnabled = Boolean(body.bannerEnabled);
     const bannerText =
       typeof body.bannerText === 'string'
