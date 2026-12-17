@@ -825,7 +825,7 @@ export async function savePortalConfig(input: {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
+        'X-Firebase-Auth': idToken,
       },
       body: JSON.stringify(requestBody),
     });

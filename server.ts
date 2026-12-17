@@ -715,10 +715,12 @@ function decodeBase64UrlJson<T>(segment: string): T {
 }
 
 async function verifyAdminFirebaseToken(
-  authHeader: string | undefined
+  tokenOrHeader: string | undefined
 ): Promise<{ uid: string; email: string } | null> {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.slice(7).trim();
+  if (!tokenOrHeader) return null;
+  const token = tokenOrHeader.startsWith('Bearer ')
+    ? tokenOrHeader.slice(7).trim()
+    : tokenOrHeader.trim();
   const parts = token.split('.');
   if (parts.length !== 3) return null;
 
@@ -790,7 +792,11 @@ async function startServer() {
   });
 
   app.post('/api/portal-config', async (req, res) => {
-    const admin = await verifyAdminFirebaseToken(req.headers.authorization);
+    const rawAuthToken =
+      (typeof req.headers['x-firebase-auth'] === 'string'
+        ? req.headers['x-firebase-auth']
+        : undefined) || req.headers.authorization;
+    const admin = await verifyAdminFirebaseToken(rawAuthToken);
     if (!admin) {
       res.status(403).json({ ok: false, error: 'Verified administrator token required' });
       return;
