@@ -1,12 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, Download, Smartphone, Tv } from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  Check,
+  Copy,
+  Download,
+  Megaphone,
+  PauseCircle,
+  Smartphone,
+  Tv,
+} from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { PlatformDownloadSection } from './components/PlatformDownloadSection';
 import { ScreenshotShowcase } from './components/ScreenshotShowcase';
 import { LightboxModal } from './components/LightboxModal';
 import { ReleaseDetails } from './components/ReleaseDetails';
-import { AppAnalyticsCard } from './components/AppAnalyticsCard';
 import { AppReviewsSection } from './components/AppReviewsSection';
+import { AdminPanel } from './components/AdminPanel';
+import { auth } from './lib/firebase';
+import {
+  fetchPortalConfig,
+  getCachedPortalConfig,
+  type PortalConfigData,
+} from './lib/admin';
 import {
   EMPTY_REVIEW_SUMMARY,
   fetchRecentReviews,
@@ -27,7 +42,6 @@ import {
   fetchReleaseStatsMap,
   getCachedAnalyticsSnapshot,
   getTodayDateKey,
-  isQuotaExceededError,
   recordApkDownload,
   registerDeviceHeartbeat,
   saveCachedAnalyticsSnapshot,
@@ -237,24 +251,22 @@ export default function App() {
   const [isSyncingReleases, setIsSyncingReleases] = useState<boolean>(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  const [todayKey] = useState<string>(() => getTodayDateKey());
-  const [overview, setOverview] = useState<AnalyticsOverviewData>(
-    () =>
-      getCachedAnalyticsSnapshot()?.overview ?? {
-        totalDownloads: 0,
-        uniqueDevices: 0,
-      }
-  );
-  const [dailyStats, setDailyStats] = useState<DailyStatsData>(() => {
-    const cached = getCachedAnalyticsSnapshot()?.dailyStats;
-    if (cached && cached.dateKey === todayKey) return cached;
-    return {
-      dateKey: todayKey,
-      downloads: 0,
-      newDevices: 0,
-      activeDevices: 0,
-    };
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [isAdminOpen, setIsAdminOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.location.hash === '#admin' ||
+      new URLSearchParams(window.location.search).get('admin') === '1'
+    );
   });
+  const [portalConfig, setPortalConfig] = useState<PortalConfigData>(
+    getCachedPortalConfig
+  );
+  const [hasAppliedDefaultEdition, setHasAppliedDefaultEdition] =
+    useState<boolean>(false);
+
+  const [todayKey] = useState<string>(() => getTodayDateKey());
   const [activity, setActivity] = useState<ActivityCountsData>(
     () =>
       getCachedAnalyticsSnapshot()?.activity ?? {
@@ -264,16 +276,6 @@ export default function App() {
   );
   const [releaseStatsMap, setReleaseStatsMap] = useState<Record<string, number>>(
     () => getCachedAnalyticsSnapshot()?.releaseStatsMap ?? {}
-  );
-  const [recentEvents, setRecentEvents] = useState<DownloadEventRecord[]>(
-    () => getCachedAnalyticsSnapshot()?.recentEvents ?? []
-  );
-  const [isAnalyticsDetailsOpen, setIsAnalyticsDetailsOpen] =
-    useState<boolean>(false);
-  const [isRefreshingAnalytics, setIsRefreshingAnalytics] =
-    useState<boolean>(false);
-  const [analyticsSyncError, setAnalyticsSyncError] = useState<string | null>(
-    null
   );
 
   const [reviews, setReviews] = useState<AppReviewRecord[]>([]);
@@ -289,7 +291,7 @@ export default function App() {
   const refreshAnalyticsSnapshots = useCallback(
     async (options?: { force?: boolean; includeDetails?: boolean }) => {
       const force = options?.force ?? false;
-      const includeDetails = options?.includeDetails ?? isAnalyticsDetailsOpen;
+      const includeDetails = options?.includeDetails ?? false;
       const cached = getCachedAnalyticsSnapshot();
 
       if (
@@ -299,19 +301,15 @@ export default function App() {
         Date.now() - cached.savedAtMs < ANALYTICS_CACHE_TTL_MS &&
         (!includeDetails || cached.releaseStatsMap)
       ) {
-        setAnalyticsSyncError(null);
         return;
       }
 
-      setIsRefreshingAnalytics(true);
       try {
         const [core, activityCounts] = await Promise.all([
           fetchOverviewAndDailyStats(todayKey),
           fetchActivityCounts(),
         ]);
 
-        setOverview(core.overview);
-        setDailyStats(core.dailyStats);
         setActivity(activityCounts);
 
         const cachePatch: {
@@ -332,28 +330,16 @@ export default function App() {
             fetchRecentDownloadEvents(),
           ]);
           setReleaseStatsMap(perRelease);
-          setRecentEvents(events);
           cachePatch.releaseStatsMap = perRelease;
           cachePatch.recentEvents = events;
         }
 
         saveCachedAnalyticsSnapshot(cachePatch);
-        setAnalyticsSyncError(null);
-      } catch (err) {
-        if (isQuotaExceededError(err)) {
-          setAnalyticsSyncError(
-            'Daily analytics read quota reached (resets at midnight PT) — APK downloads remain active.'
-          );
-        } else {
-          setAnalyticsSyncError(
-            'Live analytics temporarily unavailable — APK downloads remain active.'
-          );
-        }
-      } finally {
-        setIsRefreshingAnalytics(false);
+      } catch {
+        // Keep cached analytics silently while APK downloads remain active
       }
     },
-    [todayKey, isAnalyticsDetailsOpen]
+    [todayKey]
   );
 
   const refreshReviews = useCallback(async () => {
@@ -401,6 +387,28 @@ export default function App() {
       }
     );
 
+    let active = true;
+    void fetchPortalConfig().then((cfg) => {
+      if (!active) return;
+      setPortalConfig(cfg);
+      if (!hasAppliedDefaultEdition) {
+        setEdition(cfg.defaultEdition);
+        setHasAppliedDefaultEdition(true);
+      }
+    });
+
+    const unsubAuth = onAuthStateChanged(auth, (u) => {
+      setAuthUser(u);
+      setAuthReady(true);
+    });
+
+    const handleHashChange = () => {
+      if (window.location.hash === '#admin') {
+        setIsAdminOpen(true);
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+
     registerDeviceHeartbeat()
       .catch(() => {})
       .finally(() => {
@@ -408,10 +416,13 @@ export default function App() {
       });
 
     return () => {
+      active = false;
       unsubReviews();
       unsubReviewSummary();
+      unsubAuth();
+      window.removeEventListener('hashchange', handleHashChange);
     };
-  }, [todayKey, refreshAnalyticsSnapshots]);
+  }, [todayKey, refreshAnalyticsSnapshots, hasAppliedDefaultEdition]);
 
   const handleTrackDownload = useCallback(
     (tag: string, source: DownloadSource) => {
@@ -751,7 +762,15 @@ export default function App() {
   }, [syncReleases]);
 
   const latestMobileRelease = mobileReleases[0];
-  const latestTvRelease = tvReleases[0];
+  const baseLatestTvRelease = tvReleases[0];
+  const latestTvRelease: AppRelease = portalConfig.tvApkOverrideUrl
+    ? {
+        ...baseLatestTvRelease,
+        latestApkUrl: portalConfig.tvApkOverrideUrl,
+        tvLatestApkUrl: portalConfig.tvApkOverrideUrl,
+        hasDedicatedTvApk: true,
+      }
+    : baseLatestTvRelease;
   const latestMobileApk = getReleaseApkInfo(latestMobileRelease, 'mobile');
   const latestTvApk = getReleaseApkInfo(latestTvRelease, 'tv');
   const activeLatestRelease =
@@ -763,6 +782,39 @@ export default function App() {
     activeLatestRelease.tag,
     edition
   );
+
+  const handleOpenAdmin = () => {
+    setIsAdminOpen((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        if (next) {
+          window.history.replaceState(null, '', '#admin');
+        } else if (window.location.hash === '#admin') {
+          window.history.replaceState(null, '', '#top');
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleCloseAdmin = () => {
+    setIsAdminOpen(false);
+    if (typeof window !== 'undefined' && window.location.hash === '#admin') {
+      window.history.replaceState(null, '', '#top');
+    }
+  };
+
+  const handleClearReleaseCache = () => {
+    try {
+      localStorage.removeItem(MOBILE_CACHE_KEY);
+      localStorage.removeItem(TV_CACHE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setMobileReleases(SEED_RELEASES);
+    setTvReleases(SEED_TV_RELEASES);
+    void syncReleases(true);
+  };
 
   const handleCopyHeroTvLink = async () => {
     const absUrl = resolveAbsoluteUrl(latestTvApk.latestUrl);
@@ -777,18 +829,62 @@ export default function App() {
   const activeLightboxSlides =
     edition === 'tv' ? TV_PREVIEW_SLIDES : PREVIEW_SLIDES;
 
+  const bannerToneClasses =
+    portalConfig.bannerTone === 'warning'
+      ? 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+      : portalConfig.bannerTone === 'crimson'
+        ? 'border-[#E50914]/40 bg-[#E50914]/15 text-rose-100'
+        : 'border-cyan-400/30 bg-cyan-500/10 text-cyan-100';
+
   return (
     <div id="top" className="min-h-screen bg-[#09090B] text-zinc-100">
       <Navbar
         latestDownloadUrl={activeLatestApk.latestUrl}
         latestTag={activeLatestRelease.tag}
         edition={edition}
+        isAdminOpen={isAdminOpen}
+        downloadsPaused={portalConfig.downloadsPaused}
+        onToggleAdmin={handleOpenAdmin}
+        onNavigateSection={handleCloseAdmin}
         onDownloadClick={() =>
           handleTrackDownload(activeLatestApk.trackTag, 'navbar')
         }
       />
 
+      {isAdminOpen ? (
+        <main>
+          <AdminPanel
+            authReady={authReady}
+            user={authUser}
+            mobileReleases={mobileReleases}
+            tvReleases={tvReleases}
+            activity={activity}
+            reviewSummary={reviewSummary}
+            portalConfig={portalConfig}
+            isLiveSynced={isLiveSynced}
+            isSyncingReleases={isSyncingReleases}
+            onSyncReleases={() => syncReleases(true)}
+            onClearReleaseCache={handleClearReleaseCache}
+            onPortalConfigSaved={setPortalConfig}
+            onRefreshPublicAnalytics={() =>
+              refreshAnalyticsSnapshots({ force: true, includeDetails: true })
+            }
+            onRefreshPublicReviews={refreshReviews}
+            onClose={handleCloseAdmin}
+          />
+        </main>
+      ) : (
       <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 pb-20 space-y-16">
+        {portalConfig.bannerEnabled && portalConfig.bannerText ? (
+          <div
+            role="status"
+            className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium ${bannerToneClasses}`}
+          >
+            <Megaphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{portalConfig.bannerText}</span>
+          </div>
+        ) : null}
+
         {/* Split Hero Section — Dedicated Phone App vs Android TV App Stage */}
         <section className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#16161C] via-[#101014] to-[#0B0B0E] px-6 py-10 sm:px-10 sm:py-12">
           <div
@@ -852,17 +948,24 @@ export default function App() {
                   </p>
 
                   <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <a
-                      href={activeLatestApk.latestUrl}
-                      download={activeLatestFilename}
-                      onClick={() =>
-                        handleTrackDownload(activeLatestApk.trackTag, 'hero')
-                      }
-                      className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#E50914] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[46px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                    >
-                      <Download className="h-4 w-4" aria-hidden="true" />
-                      <span>Download TV APK</span>
-                    </a>
+                    {portalConfig.downloadsPaused ? (
+                      <span className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-6 py-3.5 text-sm font-semibold text-amber-200 min-h-[46px]">
+                        <PauseCircle className="h-4 w-4" aria-hidden="true" />
+                        <span>Downloads Temporarily Paused</span>
+                      </span>
+                    ) : (
+                      <a
+                        href={activeLatestApk.latestUrl}
+                        download={activeLatestFilename}
+                        onClick={() =>
+                          handleTrackDownload(activeLatestApk.trackTag, 'hero')
+                        }
+                        className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#E50914] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[46px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      >
+                        <Download className="h-4 w-4" aria-hidden="true" />
+                        <span>Download TV APK</span>
+                      </a>
+                    )}
 
                     <button
                       type="button"
@@ -921,17 +1024,24 @@ export default function App() {
                   </p>
 
                   <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <a
-                      href={activeLatestApk.latestUrl}
-                      download={activeLatestFilename}
-                      onClick={() =>
-                        handleTrackDownload(activeLatestApk.trackTag, 'hero')
-                      }
-                      className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#E50914] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[46px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                    >
-                      <Download className="h-4 w-4" aria-hidden="true" />
-                      <span>Download Phone APK</span>
-                    </a>
+                    {portalConfig.downloadsPaused ? (
+                      <span className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-6 py-3.5 text-sm font-semibold text-amber-200 min-h-[46px]">
+                        <PauseCircle className="h-4 w-4" aria-hidden="true" />
+                        <span>Downloads Temporarily Paused</span>
+                      </span>
+                    ) : (
+                      <a
+                        href={activeLatestApk.latestUrl}
+                        download={activeLatestFilename}
+                        onClick={() =>
+                          handleTrackDownload(activeLatestApk.trackTag, 'hero')
+                        }
+                        className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#E50914] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[46px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      >
+                        <Download className="h-4 w-4" aria-hidden="true" />
+                        <span>Download Phone APK</span>
+                      </a>
+                    )}
 
                     <button
                       type="button"
@@ -1027,43 +1137,12 @@ export default function App() {
           </div>
         </section>
 
-        {/* Unified Live App Analytics Strip */}
-        <AppAnalyticsCard
-          overview={overview}
-          dailyStats={dailyStats}
-          activity={activity}
-          releaseStatsMap={releaseStatsMap}
-          mobileReleases={mobileReleases}
-          tvReleases={tvReleases}
-          recentEvents={recentEvents}
-          isRefreshing={isRefreshingAnalytics}
-          syncError={analyticsSyncError}
-          onRefresh={() => {
-            void registerDeviceHeartbeat(true)
-              .catch(() => {})
-              .finally(() =>
-                refreshAnalyticsSnapshots({
-                  force: true,
-                  includeDetails: isAnalyticsDetailsOpen,
-                })
-              );
-          }}
-          onToggleDetails={(open) => {
-            setIsAnalyticsDetailsOpen(open);
-            if (open) {
-              void refreshAnalyticsSnapshots({
-                force: true,
-                includeDetails: true,
-              });
-            }
-          }}
-        />
-
         {/* Two Separate Apps — Phone App & Android TV App Cards */}
         <PlatformDownloadSection
           mobileRelease={latestMobileRelease}
           tvRelease={latestTvRelease}
           activeEdition={edition}
+          downloadsPaused={portalConfig.downloadsPaused}
           onSelectEdition={(target) => {
             setEdition(target);
             setLightboxIndex(null);
@@ -1238,6 +1317,7 @@ export default function App() {
           </div>
         </section>
       </main>
+      )}
 
       <footer className="border-t border-white/10 py-8 text-center text-xs text-zinc-500">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">

@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Download,
+  PauseCircle,
   ShieldCheck,
   Smartphone,
   Tv,
@@ -26,6 +27,7 @@ interface PlatformDownloadSectionProps {
   mobileRelease: AppRelease;
   tvRelease: AppRelease;
   activeEdition: AppEdition;
+  downloadsPaused?: boolean;
   onSelectEdition: (edition: AppEdition) => void;
   onDownload: (trackTag: string, edition: AppEdition) => void;
 }
@@ -34,6 +36,7 @@ export function PlatformDownloadSection({
   mobileRelease,
   tvRelease,
   activeEdition,
+  downloadsPaused = false,
   onSelectEdition,
   onDownload,
 }: PlatformDownloadSectionProps) {
@@ -142,15 +145,22 @@ export function PlatformDownloadSection({
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <a
-              href={mobileApk.latestUrl}
-              download={mobileFilename}
-              onClick={() => onDownload(mobileApk.trackTag, 'mobile')}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#E50914] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[44px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              <span>Download Phone APK</span>
-            </a>
+            {downloadsPaused ? (
+              <span className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-5 py-3 text-sm font-semibold text-amber-200 min-h-[44px]">
+                <PauseCircle className="h-4 w-4" aria-hidden="true" />
+                <span>Downloads Paused</span>
+              </span>
+            ) : (
+              <a
+                href={mobileApk.latestUrl}
+                download={mobileFilename}
+                onClick={() => onDownload(mobileApk.trackTag, 'mobile')}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#E50914] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[44px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                <span>Download Phone APK</span>
+              </a>
+            )}
 
             <a
               href="#releases"
@@ -227,15 +237,22 @@ export function PlatformDownloadSection({
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <a
-              href={tvApk.latestUrl}
-              download={tvFilename}
-              onClick={() => onDownload(tvApk.trackTag, 'tv')}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#E50914] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[44px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              <span>Download TV APK</span>
-            </a>
+            {downloadsPaused ? (
+              <span className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-5 py-3 text-sm font-semibold text-amber-200 min-h-[44px]">
+                <PauseCircle className="h-4 w-4" aria-hidden="true" />
+                <span>Downloads Paused</span>
+              </span>
+            ) : (
+              <a
+                href={tvApk.latestUrl}
+                download={tvFilename}
+                onClick={() => onDownload(tvApk.trackTag, 'tv')}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#E50914] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[44px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                <span>Download TV APK</span>
+              </a>
+            )}
 
             <button
               type="button"

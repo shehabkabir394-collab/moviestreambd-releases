@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import fs from 'node:fs';
@@ -583,13 +584,220 @@ function getCliArg(flag: string): string | undefined {
   return match ? match.slice(prefix.length) : undefined;
 }
 
+const OWNER_ADMIN_EMAILS = new Set([
+  'shehabkhan267@gmail.com',
+  'shehabkabir394@gmail.com',
+  'islamshehab845@gmail.com',
+]);
+
+interface PortalConfigState {
+  bannerEnabled: boolean;
+  bannerText: string;
+  bannerTone: 'info' | 'warning' | 'crimson';
+  defaultEdition: 'mobile' | 'tv';
+  downloadsPaused: boolean;
+  tvApkOverrideUrl: string;
+  updatedAtMs: number;
+  updatedBy: string;
+}
+
+let portalConfigState: PortalConfigState = {
+  bannerEnabled: false,
+  bannerText: '',
+  bannerTone: 'info',
+  defaultEdition: 'mobile',
+  downloadsPaused: false,
+  tvApkOverrideUrl: '',
+  updatedAtMs: 0,
+  updatedBy: '',
+};
+
+let firebaseConfigCache: { projectId: string; firestoreDatabaseId: string } | null = null;
+function getFirebaseProjectConfig(): { projectId: string; firestoreDatabaseId: string } {
+  if (firebaseConfigCache) return firebaseConfigCache;
+  try {
+    const raw = fs.readFileSync(
+      path.resolve(process.cwd(), 'firebase-applet-config.json'),
+      'utf8'
+    );
+    const parsed = JSON.parse(raw) as {
+      projectId?: string;
+      firestoreDatabaseId?: string;
+    };
+    firebaseConfigCache = {
+      projectId: parsed.projectId || 'isometric-discovery-kkpm1',
+      firestoreDatabaseId: parsed.firestoreDatabaseId || '(default)',
+    };
+  } catch {
+    firebaseConfigCache = {
+      projectId: 'isometric-discovery-kkpm1',
+      firestoreDatabaseId: '(default)',
+    };
+  }
+  return firebaseConfigCache;
+}
+
+let googleCertsCache: { certs: Record<string, string>; expiresAt: number } = {
+  certs: {},
+  expiresAt: 0,
+};
+
+async function getGooglePublicCerts(): Promise<Record<string, string>> {
+  if (Date.now() < googleCertsCache.expiresAt && Object.keys(googleCertsCache.certs).length > 0) {
+    return googleCertsCache.certs;
+  }
+  const res = await fetch(
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
+    { signal: AbortSignal.timeout(5000) }
+  );
+  if (!res.ok) {
+    throw new Error('Failed to fetch Firebase token verification certificates');
+  }
+  const certs = (await res.json()) as Record<string, string>;
+  const cacheControl = res.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+  googleCertsCache = {
+    certs,
+    expiresAt: Date.now() + Math.max(60, maxAgeSec) * 1000,
+  };
+  return certs;
+}
+
+function decodeBase64UrlJson<T>(segment: string): T {
+  const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+  return JSON.parse(Buffer.from(padded, 'base64').toString('utf8')) as T;
+}
+
+async function verifyAdminFirebaseToken(
+  authHeader: string | undefined
+): Promise<{ uid: string; email: string } | null> {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+
+  try {
+    const header = decodeBase64UrlJson<{ alg?: string; kid?: string }>(parts[0]);
+    const payload = decodeBase64UrlJson<{
+      aud?: string;
+      iss?: string;
+      sub?: string;
+      exp?: number;
+      iat?: number;
+      email?: string;
+      email_verified?: boolean;
+    }>(parts[1]);
+
+    if (header.alg !== 'RS256' || !header.kid) return null;
+    const certs = await getGooglePublicCerts();
+    const cert = certs[header.kid];
+    if (!cert) return null;
+
+    const verifier = crypto.createVerify('RSA-SHA256');
+    verifier.update(`${parts[0]}.${parts[1]}`);
+    const sigNorm = parts[2].replace(/-/g, '+').replace(/_/g, '/');
+    const sigBuf = Buffer.from(
+      sigNorm.padEnd(Math.ceil(sigNorm.length / 4) * 4, '='),
+      'base64'
+    );
+    if (!verifier.verify(cert, sigBuf)) return null;
+
+    const { projectId, firestoreDatabaseId } = getFirebaseProjectConfig();
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (
+      payload.aud !== projectId ||
+      payload.iss !== `https://securetoken.google.com/${projectId}` ||
+      typeof payload.sub !== 'string' ||
+      !payload.sub ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= nowSec ||
+      typeof payload.iat !== 'number' ||
+      payload.iat > nowSec + 300 ||
+      payload.email_verified !== true
+    ) {
+      return null;
+    }
+
+    const email = (payload.email || '').toLowerCase();
+    if (OWNER_ADMIN_EMAILS.has(email)) {
+      return { uid: payload.sub, email };
+    }
+
+    // Check delegated admins/{uid} doc using the caller's own verified ID token
+    const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(firestoreDatabaseId)}/documents/admins/${encodeURIComponent(payload.sub)}`;
+    const adminDocRes = await fetch(docUrl, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (adminDocRes.ok) {
+      return { uid: payload.sub, email };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 async function startServer() {
   const app = express();
+  app.use(express.json({ limit: '16kb' }));
   const distDir = path.resolve(process.cwd(), 'dist');
   const distIndexPath = path.join(distDir, 'index.html');
   const isProd =
     process.env.NODE_ENV === 'production' ||
     (process.env.npm_lifecycle_event === 'start' && fs.existsSync(distIndexPath));
+
+  app.get('/api/portal-config', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, config: portalConfigState });
+  });
+
+  app.post('/api/portal-config', async (req, res) => {
+    const admin = await verifyAdminFirebaseToken(req.headers.authorization);
+    if (!admin) {
+      res.status(403).json({ ok: false, error: 'Verified administrator token required' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const bannerEnabled = Boolean(body.bannerEnabled);
+    const bannerText =
+      typeof body.bannerText === 'string'
+        ? body.bannerText.trim().slice(0, 240)
+        : '';
+    const rawTone = body.bannerTone;
+    const bannerTone: 'info' | 'warning' | 'crimson' =
+      rawTone === 'warning' || rawTone === 'crimson' ? rawTone : 'info';
+    const defaultEdition: 'mobile' | 'tv' =
+      body.defaultEdition === 'tv' ? 'tv' : 'mobile';
+    const downloadsPaused = Boolean(body.downloadsPaused);
+    const tvApkOverrideUrl =
+      typeof body.tvApkOverrideUrl === 'string'
+        ? body.tvApkOverrideUrl.trim().slice(0, 500)
+        : '';
+
+    if (tvApkOverrideUrl && !/^https:\/\/.+/i.test(tvApkOverrideUrl)) {
+      res
+        .status(400)
+        .json({ ok: false, error: 'TV APK override URL must start with https://' });
+      return;
+    }
+
+    portalConfigState = {
+      bannerEnabled,
+      bannerText,
+      bannerTone,
+      defaultEdition,
+      downloadsPaused,
+      tvApkOverrideUrl,
+      updatedAtMs: Date.now(),
+      updatedBy: admin.uid,
+    };
+
+    res.json({ ok: true, config: portalConfigState });
+  });
 
   app.get('/api/releases', async (req, res) => {
     const force = req.query.force === '1' || req.query.force === 'true';
