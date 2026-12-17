@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Check,
@@ -20,6 +20,7 @@ import { auth } from './lib/firebase';
 import {
   fetchPortalConfig,
   getCachedPortalConfig,
+  isOwnerAdminUser,
   type PortalConfigData,
 } from './lib/admin';
 import {
@@ -407,7 +408,15 @@ export default function App() {
         setIsAdminOpen(true);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setIsAdminOpen(true);
+        window.history.replaceState(null, '', '#admin');
+      }
+    };
     window.addEventListener('hashchange', handleHashChange);
+    window.addEventListener('keydown', handleKeyDown);
 
     registerDeviceHeartbeat()
       .catch(() => {})
@@ -421,6 +430,7 @@ export default function App() {
       unsubReviewSummary();
       unsubAuth();
       window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [todayKey, refreshAnalyticsSnapshots, hasAppliedDefaultEdition]);
 
@@ -836,6 +846,31 @@ export default function App() {
         ? 'border-[#E50914]/40 bg-[#E50914]/15 text-rose-100'
         : 'border-cyan-400/30 bg-cyan-500/10 text-cyan-100';
 
+  const footerTapRef = useRef<{ count: number; lastAt: number }>({
+    count: 0,
+    lastAt: 0,
+  });
+
+  const handleFooterSecretTap = () => {
+    const now = Date.now();
+    if (now - footerTapRef.current.lastAt > 2000) {
+      footerTapRef.current = { count: 1, lastAt: now };
+      return;
+    }
+    const nextCount = footerTapRef.current.count + 1;
+    footerTapRef.current = { count: nextCount, lastAt: now };
+    if (nextCount >= 5) {
+      footerTapRef.current = { count: 0, lastAt: 0 };
+      setIsAdminOpen(true);
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '#admin');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+  };
+
+  const isOwnerAdmin = isOwnerAdminUser(authUser);
+
   return (
     <div id="top" className="min-h-screen bg-[#09090B] text-zinc-100">
       <Navbar
@@ -843,6 +878,7 @@ export default function App() {
         latestTag={activeLatestRelease.tag}
         edition={edition}
         isAdminOpen={isAdminOpen}
+        showAdminButton={isOwnerAdmin || isAdminOpen}
         downloadsPaused={portalConfig.downloadsPaused}
         onToggleAdmin={handleOpenAdmin}
         onNavigateSection={handleCloseAdmin}
@@ -1321,7 +1357,10 @@ export default function App() {
 
       <footer className="border-t border-white/10 py-8 text-center text-xs text-zinc-500">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <span>
+          <span
+            onClick={handleFooterSecretTap}
+            className="select-none cursor-default"
+          >
             MovieStream BD Official · Separate Phone &amp; Android TV Releases
           </span>
         </div>

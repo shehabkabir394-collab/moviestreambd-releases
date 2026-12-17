@@ -94,14 +94,9 @@ export interface PlatformBreakdownItem {
   count: number;
 }
 
-export interface AdminUserRecord {
-  uid: string;
-  role: 'admin';
-}
-
 export interface AdminCheckResult {
   isAdmin: boolean;
-  source?: 'owner-email' | 'admins-doc';
+  source?: 'owner-email';
   reason?: string;
 }
 
@@ -118,6 +113,14 @@ export async function signOutAdmin(): Promise<void> {
   await signOut(auth);
 }
 
+export function isOwnerAdminUser(user: User | null): boolean {
+  if (!user || !user.emailVerified || !user.email) {
+    return false;
+  }
+  const email = user.email.toLowerCase();
+  return OWNER_ADMIN_EMAILS.some((allowed) => allowed.toLowerCase() === email);
+}
+
 export async function checkIsUserAdmin(
   user: User | null
 ): Promise<AdminCheckResult> {
@@ -127,28 +130,16 @@ export async function checkIsUserAdmin(
   if (!user.emailVerified) {
     return {
       isAdmin: false,
-      reason: 'Google account email must be verified for admin access.',
+      reason: 'Google account email must be verified for owner access.',
     };
   }
-  const email = (user.email || '').toLowerCase();
-  if (
-    OWNER_ADMIN_EMAILS.some((allowed) => allowed.toLowerCase() === email)
-  ) {
+  if (isOwnerAdminUser(user)) {
     return { isAdmin: true, source: 'owner-email' };
   }
-  try {
-    const adminSnap = await getDoc(doc(db, 'admins', user.uid));
-    if (adminSnap.exists()) {
-      return { isAdmin: true, source: 'admins-doc' };
-    }
-    return {
-      isAdmin: false,
-      reason:
-        'This account is not listed as an administrator. Ask an owner to grant access in Firebase Console.',
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `admins/${user.uid}`);
-  }
+  return {
+    isAdmin: false,
+    reason: 'Access denied. Only the portal owner can enter the admin panel.',
+  };
 }
 
 function resolveAnalyticsTarget(source: 'primary' | 'legacy'): Firestore {
@@ -649,17 +640,4 @@ export async function savePortalConfig(input: {
     // Ignore storage failures
   }
   return saved;
-}
-
-export async function fetchAdminUsers(): Promise<AdminUserRecord[]> {
-  const path = 'admins';
-  try {
-    const snap = await getDocs(query(collection(db, path), limit(50)));
-    return snap.docs.map((docSnap) => ({
-      uid: String(docSnap.data()?.uid ?? docSnap.id),
-      role: 'admin',
-    }));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
 }

@@ -704,7 +704,7 @@ async function verifyAdminFirebaseToken(
     );
     if (!verifier.verify(cert, sigBuf)) return null;
 
-    const { projectId, firestoreDatabaseId } = getFirebaseProjectConfig();
+    const { projectId } = getFirebaseProjectConfig();
     const nowSec = Math.floor(Date.now() / 1000);
     if (
       payload.aud !== projectId ||
@@ -725,15 +725,6 @@ async function verifyAdminFirebaseToken(
       return { uid: payload.sub, email };
     }
 
-    // Check delegated admins/{uid} doc using the caller's own verified ID token
-    const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(firestoreDatabaseId)}/documents/admins/${encodeURIComponent(payload.sub)}`;
-    const adminDocRes = await fetch(docUrl, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (adminDocRes.ok) {
-      return { uid: payload.sub, email };
-    }
     return null;
   } catch {
     return null;

@@ -7,6 +7,7 @@ interface NavbarProps {
   latestTag?: string;
   edition?: AppEdition;
   isAdminOpen?: boolean;
+  showAdminButton?: boolean;
   downloadsPaused?: boolean;
   onToggleAdmin?: () => void;
   onNavigateSection?: () => void;
@@ -18,6 +19,7 @@ export function Navbar({
   latestTag = 'latest',
   edition = 'mobile',
   isAdminOpen = false,
+  showAdminButton = false,
   downloadsPaused = false,
   onToggleAdmin,
   onNavigateSection,
@@ -78,19 +80,21 @@ export function Navbar({
         </nav>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={onToggleAdmin}
-            aria-pressed={isAdminOpen}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-              isAdminOpen
-                ? 'border-[#E50914]/50 bg-[#E50914]/15 text-white'
-                : 'border-white/15 bg-white/[0.04] text-zinc-300 hover:border-white/30 hover:text-white'
-            }`}
-          >
-            <Shield className="h-3.5 w-3.5 text-[#E50914]" aria-hidden="true" />
-            <span>Admin</span>
-          </button>
+          {showAdminButton ? (
+            <button
+              type="button"
+              onClick={onToggleAdmin}
+              aria-pressed={isAdminOpen}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                isAdminOpen
+                  ? 'border-[#E50914]/50 bg-[#E50914]/15 text-white'
+                  : 'border-white/15 bg-white/[0.04] text-zinc-300 hover:border-white/30 hover:text-white'
+              }`}
+            >
+              <Shield className="h-3.5 w-3.5 text-[#E50914]" aria-hidden="true" />
+              <span>Admin</span>
+            </button>
+          ) : null}
 
           {downloadsPaused ? (
             <span className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-200 whitespace-nowrap shrink-0 min-h-[38px]">

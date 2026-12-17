@@ -5,9 +5,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   BarChart3,
-  Check,
   CheckCircle2,
-  Copy,
   Database,
   Download,
   Globe,
@@ -35,13 +33,13 @@ import {
   deleteReviewWithSummaryUpdate,
   fetchAdminDownloadEvents,
   fetchAdminReviews,
-  fetchAdminUsers,
   fetchDailyStatsHistory,
   fetchOverviewForAdmin,
   fetchPlatformBreakdown,
   fetchPortalConfig,
   fetchRecentDevices,
   fetchReleaseStatsForAdmin,
+  isOwnerAdminUser,
   OWNER_ADMIN_EMAILS,
   recalculateReviewSummary,
   savePortalConfig,
@@ -51,7 +49,6 @@ import {
   updateDailyStatsEntry,
   updateReleaseStatCount,
   type AdminCheckResult,
-  type AdminUserRecord,
   type BannerTone,
   type DeviceSessionRecord,
   type PlatformBreakdownItem,
@@ -72,7 +69,6 @@ import {
   type AppEdition,
   type AppRelease,
 } from '../data/releases';
-import { copyTextToClipboard } from '../lib/download';
 
 type AdminTab = 'analytics' | 'counters' | 'portal' | 'reviews' | 'access';
 type DailyMetricKey = 'downloads' | 'activeDevices' | 'newDevices';
@@ -220,9 +216,7 @@ export function AdminPanel({
   const [recalculatingSummary, setRecalculatingSummary] =
     useState<boolean>(false);
 
-  // Access control state
-  const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
-  const [copiedUid, setCopiedUid] = useState<boolean>(false);
+  // Owner-only access lock state
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -286,7 +280,6 @@ export function AdminPanel({
           eventsRes,
           releaseRes,
           reviewsRes,
-          adminsRes,
           configRes,
         ] = await Promise.allSettled([
           fetchOverviewForAdmin(targetSource),
@@ -296,7 +289,6 @@ export function AdminPanel({
           fetchAdminDownloadEvents(20, targetSource),
           fetchReleaseStatsForAdmin(targetSource),
           fetchAdminReviews(30),
-          fetchAdminUsers(),
           fetchPortalConfig(),
         ]);
 
@@ -355,10 +347,6 @@ export function AdminPanel({
           warnings.push(`Reviews: ${parseErrorMessage(reviewsRes.reason)}`);
         }
 
-        if (adminsRes.status === 'fulfilled') {
-          setAdminUsers(adminsRes.value);
-        }
-
         if (configRes.status === 'fulfilled') {
           onPortalConfigSaved(configRes.value);
         }
@@ -404,7 +392,17 @@ export function AdminPanel({
     setAuthBusy(true);
     setAuthError(null);
     try {
-      await signInAdminWithGoogle();
+      const signedUser = await signInAdminWithGoogle();
+      if (!isOwnerAdminUser(signedUser)) {
+        await signOutAdmin().catch(() => {});
+        setAdminStatus({
+          isAdmin: false,
+          reason: 'Access denied. Only the portal owner account can sign in here.',
+        });
+        setAuthError(
+          `Access denied for ${signedUser.email || 'this account'}. Only the portal owner can enter.`
+        );
+      }
     } catch (err) {
       setAuthError(parseErrorMessage(err));
     } finally {
@@ -775,14 +773,14 @@ export function AdminPanel({
           <span>Back to Releases Portal</span>
         </button>
 
-        <div className="rounded-2xl border border-amber-500/30 bg-[#121216] p-6 sm:p-8 space-y-4">
+        <div className="rounded-2xl border border-rose-500/30 bg-[#121216] p-6 sm:p-8 space-y-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-300">
               <ShieldAlert className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <h1 className="font-display text-xl font-bold text-white">
-                Administrator Access Required
+                Owner Access Only
               </h1>
               <p className="text-xs text-zinc-400">
                 Signed in as {user.email || 'Unknown user'}
@@ -792,42 +790,8 @@ export function AdminPanel({
 
           <p className="text-sm text-zinc-300 leading-relaxed">
             {adminStatus?.reason ||
-              'Your account does not currently have administrator permissions for this portal.'}
+              'Access denied. Only the portal owner can enter this admin panel.'}
           </p>
-
-          <div className="rounded-xl border border-white/10 bg-[#09090B] p-3.5 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-[11px] uppercase tracking-wider text-zinc-500">
-                Your Firebase UID
-              </div>
-              <div className="font-mono text-xs text-zinc-200 truncate">
-                {user.uid}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={async () => {
-                const ok = await copyTextToClipboard(user.uid);
-                if (ok) {
-                  setCopiedUid(true);
-                  window.setTimeout(() => setCopiedUid(false), 2000);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs text-zinc-200 hover:text-white shrink-0"
-            >
-              {copiedUid ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  <span>Copy UID</span>
-                </>
-              )}
-            </button>
-          </div>
 
           <div className="flex flex-wrap gap-3 pt-1">
             <button
@@ -2086,13 +2050,13 @@ export function AdminPanel({
         <div className="grid gap-6 lg:grid-cols-12 items-start">
           <div className="lg:col-span-6 rounded-2xl border border-white/10 bg-[#121216] p-5 sm:p-6 space-y-4">
             <h2 className="font-display text-lg font-bold text-white">
-              Current Admin Session
+              Current Owner Session
             </h2>
             <div className="rounded-xl border border-white/10 bg-[#09090B] p-4 space-y-2 text-xs">
               <div className="flex justify-between gap-2">
                 <span className="text-zinc-400">Name</span>
                 <span className="font-medium text-white">
-                  {user.displayName || 'Administrator'}
+                  {user.displayName || 'Portal Owner'}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
@@ -2100,11 +2064,9 @@ export function AdminPanel({
                 <span className="font-mono text-zinc-200">{user.email}</span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-zinc-400">Verification</span>
+                <span className="text-zinc-400">Security Mode</span>
                 <span className="text-emerald-300 font-semibold">
-                  {adminStatus.source === 'owner-email'
-                    ? 'Primary Owner Email'
-                    : 'Delegated Admin Record'}
+                  Owner-Only Lock Active
                 </span>
               </div>
               <div className="flex justify-between gap-2 items-center pt-1 border-t border-white/10">
@@ -2117,7 +2079,7 @@ export function AdminPanel({
 
             <div className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                Primary Owner Emails
+                Authorized Owner Emails
               </h3>
               <ul className="space-y-1.5 text-xs">
                 {OWNER_ADMIN_EMAILS.map((email) => (
@@ -2133,40 +2095,33 @@ export function AdminPanel({
             </div>
           </div>
 
-          <div className="lg:col-span-6 rounded-2xl border border-white/10 bg-[#121216] p-5 sm:p-6 space-y-5">
-            <div>
+          <div className="lg:col-span-6 rounded-2xl border border-white/10 bg-[#121216] p-5 sm:p-6 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck
+                className="h-5 w-5 text-emerald-400 shrink-0"
+                aria-hidden="true"
+              />
               <h2 className="font-display text-lg font-bold text-white">
-                Delegated Admin UIDs
+                Private Access Controls
               </h2>
-              <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
-                For security, delegated admin documents in Firestore (<code className="font-mono">admins/{'{uid}'}</code>) are write-locked from client browsers and managed directly in Firebase Console.
-              </p>
             </div>
-
-            {adminUsers.length === 0 ? (
-              <p className="text-xs text-zinc-400 py-4">
-                No delegated admin UIDs registered in Firestore yet.
-              </p>
-            ) : (
-              <div className="divide-y divide-white/10">
-                {adminUsers.map((adm) => {
-                  const isSelf = adm.uid === user.uid;
-                  return (
-                    <div
-                      key={adm.uid}
-                      className="flex items-center justify-between gap-2 py-2.5 text-xs"
-                    >
-                      <span className="font-mono text-zinc-200 truncate">
-                        {adm.uid}
-                      </span>
-                      <span className="text-[11px] text-emerald-300 shrink-0">
-                        {isSelf ? 'Active session' : 'Delegated admin'}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            <ul className="space-y-2.5 text-xs text-zinc-300 leading-relaxed">
+              <li className="rounded-xl border border-white/10 bg-[#09090B] p-3">
+                Public visitors do not see any Admin button in the navigation
+                bar.
+              </li>
+              <li className="rounded-xl border border-white/10 bg-[#09090B] p-3">
+                Only verified owner Google accounts listed on the left can enter
+                or send admin API requests; all other accounts are signed out
+                and blocked immediately.
+              </li>
+              <li className="rounded-xl border border-white/10 bg-[#09090B] p-3">
+                Quick private ways to open this panel anytime: visit{' '}
+                <code className="font-mono text-cyan-300">#admin</code>, press{' '}
+                <code className="font-mono text-cyan-300">Ctrl+Shift+A</code>,
+                or tap the footer title 5 times on mobile.
+              </li>
+            </ul>
           </div>
         </div>
       )}
