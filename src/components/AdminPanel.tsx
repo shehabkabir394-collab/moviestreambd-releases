@@ -5,7 +5,9 @@ import {
   AlertTriangle,
   ArrowLeft,
   BarChart3,
+  Check,
   CheckCircle2,
+  Copy,
   Database,
   Download,
   Globe,
@@ -69,6 +71,7 @@ import {
   type AppEdition,
   type AppRelease,
 } from '../data/releases';
+import { copyTextToClipboard } from '../lib/download';
 
 type AdminTab = 'analytics' | 'counters' | 'portal' | 'reviews' | 'access';
 type DailyMetricKey = 'downloads' | 'activeDevices' | 'newDevices';
@@ -217,6 +220,8 @@ export function AdminPanel({
     useState<boolean>(false);
 
   // Owner-only access lock state
+  const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
+  const [copiedHost, setCopiedHost] = useState<boolean>(false);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -391,6 +396,7 @@ export function AdminPanel({
   const handleGoogleSignIn = async () => {
     setAuthBusy(true);
     setAuthError(null);
+    setUnauthorizedHost(null);
     try {
       const signedUser = await signInAdminWithGoogle();
       if (!isOwnerAdminUser(signedUser)) {
@@ -404,7 +410,17 @@ export function AdminPanel({
         );
       }
     } catch (err) {
-      setAuthError(parseErrorMessage(err));
+      const msg = parseErrorMessage(err);
+      if (msg.includes('unauthorized-domain')) {
+        const host =
+          typeof window !== 'undefined' ? window.location.hostname : '';
+        setUnauthorizedHost(host);
+        setAuthError(
+          'This domain is not yet authorized in Firebase Authentication for this project.'
+        );
+      } else {
+        setAuthError(msg);
+      }
     } finally {
       setAuthBusy(false);
     }
@@ -737,12 +753,52 @@ export function AdminPanel({
           </p>
 
           {authError ? (
-            <p
+            <div
               role="alert"
-              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-3 text-xs text-rose-200 space-y-2.5"
             >
-              {authError}
-            </p>
+              <p>{authError}</p>
+              {unauthorizedHost ? (
+                <div className="space-y-2 pt-1 border-t border-rose-500/20">
+                  <p className="text-[11px] text-rose-100/90 leading-relaxed">
+                    Add this domain under{' '}
+                    <span className="font-semibold">
+                      Firebase Console → Authentication → Settings → Authorized
+                      domains
+                    </span>
+                    :
+                  </p>
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-white/15 bg-[#09090B] px-2.5 py-1.5">
+                    <code className="font-mono text-[11px] text-cyan-300 truncate">
+                      {unauthorizedHost}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await copyTextToClipboard(unauthorizedHost);
+                        if (ok) {
+                          setCopiedHost(true);
+                          window.setTimeout(() => setCopiedHost(false), 2000);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/5 px-2 py-1 text-[11px] text-zinc-200 hover:text-white shrink-0"
+                    >
+                      {copiedHost ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-400" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
           ) : null}
 
           <button

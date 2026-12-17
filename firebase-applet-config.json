@@ -1,12 +1,12 @@
 {
-  "projectId": "isometric-discovery-kkpm1",
-  "appId": "1:800088599729:web:826ae047fd402d5ed08690",
-  "apiKey": "AIzaSyCGaGh85hfGBnpRDGe_fV6jZ4_StH1Ty6U",
-  "authDomain": "isometric-discovery-kkpm1.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-moviestreambdrel-8ff99499-6c76-4e14-9fa3-3233dde96702",
-  "storageBucket": "isometric-discovery-kkpm1.firebasestorage.app",
-  "messagingSenderId": "800088599729",
+  "projectId": "nomadic-house-gc43l",
+  "appId": "1:773962965131:web:1fe9acf63054fc1515f48e",
+  "apiKey": "AIzaSyBSEJZIqolOD4nQvWqdA3bGCM5WLC4Tg8Y",
+  "authDomain": "nomadic-house-gc43l.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-moviestreambdrel-13771541-9a92-4a3f-9075-4d551f2a1281",
+  "storageBucket": "nomadic-house-gc43l.firebasestorage.app",
+  "messagingSenderId": "773962965131",
   "measurementId": "",
-  "oAuthClientId": "800088599729-j4ql7ru4m6jqenianpee0vpqteqbcoa2.apps.googleusercontent.com",
+  "oAuthClientId": "773962965131-a34eq45hvffkdugf0kad0fel24odbfgr.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }
