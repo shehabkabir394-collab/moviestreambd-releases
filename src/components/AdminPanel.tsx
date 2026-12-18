@@ -72,6 +72,7 @@ import {
   formatMegabytes,
   formatReleaseDate,
   getTvTrackTag,
+  GITHUB_REPO,
   type AppEdition,
   type AppRelease,
 } from '../data/releases';
@@ -186,6 +187,16 @@ export function AdminPanel({
   >(() => getCachedAnalyticsSnapshot()?.releaseStatsMap ?? {});
 
   // Counters editor state
+  const [githubTotalDownloads, setGithubTotalDownloads] = useState<
+    number | null
+  >(() => {
+    try {
+      const raw = Number(localStorage.getItem('msbd_gh_total_dl_v1') || '');
+      return Number.isFinite(raw) && raw > 0 ? raw : null;
+    } catch {
+      return null;
+    }
+  });
   const [editTotalDownloads, setEditTotalDownloads] = useState<string>('0');
   const [editUniqueDevices, setEditUniqueDevices] = useState<string>('0');
   const [savingOverview, setSavingOverview] = useState<boolean>(false);
@@ -300,6 +311,37 @@ export function AdminPanel({
       setPanelError(null);
 
       try {
+        const fetchGithubTotalDownloads = async (): Promise<number | null> => {
+          const res = await fetch(
+            `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=100`,
+            {
+              cache: 'no-store',
+              headers: { Accept: 'application/vnd.github+json' },
+            }
+          );
+          if (!res.ok) return null;
+          const items = (await res.json()) as Array<{
+            draft?: boolean;
+            assets?: Array<{ name?: string; download_count?: number }>;
+          }>;
+          if (!Array.isArray(items)) return null;
+          let sum = 0;
+          for (const rel of items) {
+            if (rel.draft) continue;
+            for (const asset of rel.assets ?? []) {
+              if (asset.name?.toLowerCase().endsWith('.apk')) {
+                sum += Number(asset.download_count ?? 0);
+              }
+            }
+          }
+          try {
+            localStorage.setItem('msbd_gh_total_dl_v1', String(sum));
+          } catch {
+            // Ignore storage failures
+          }
+          return sum;
+        };
+
         const [
           overviewRes,
           dailyRes,
@@ -310,6 +352,7 @@ export function AdminPanel({
           reviewsRes,
           configRes,
           activityRes,
+          ghTotalRes,
         ] = await Promise.allSettled([
           fetchOverviewForAdmin(targetSource),
           fetchDailyStatsHistory(14, targetSource),
@@ -320,6 +363,7 @@ export function AdminPanel({
           fetchAdminReviews(30),
           fetchPortalConfig(),
           fetchActivityCounts(),
+          fetchGithubTotalDownloads(),
         ]);
 
         const warnings: string[] = [];
@@ -395,6 +439,10 @@ export function AdminPanel({
 
         if (configRes.status === 'fulfilled') {
           onPortalConfigSavedRef.current(configRes.value);
+        }
+
+        if (ghTotalRes.status === 'fulfilled' && ghTotalRes.value !== null) {
+          setGithubTotalDownloads(ghTotalRes.value);
         }
 
         if (quotaHit || isProjectQuotaBlocked()) {
@@ -1095,7 +1143,10 @@ export function AdminPanel({
               {
                 label: 'Total Downloads',
                 value: overview.totalDownloads.toLocaleString(),
-                sub: `${dataSource === 'primary' ? 'Primary' : 'Legacy'} DB`,
+                sub:
+                  githubTotalDownloads !== null
+                    ? `${dataSource === 'primary' ? 'Primary' : 'Legacy'} DB · GitHub: ${githubTotalDownloads.toLocaleString()}`
+                    : `${dataSource === 'primary' ? 'Primary' : 'Legacy'} DB`,
                 color: 'text-[#22D3EE]',
               },
               {
@@ -1549,16 +1600,29 @@ export function AdminPanel({
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={savingOverview}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#E50914] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#F41B26] disabled:opacity-60"
-              >
-                <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {savingOverview ? 'Saving...' : 'Save Global Counters'}
-                </span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="submit"
+                  disabled={savingOverview}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#E50914] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#F41B26] disabled:opacity-60"
+                >
+                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {savingOverview ? 'Saving...' : 'Save Global Counters'}
+                  </span>
+                </button>
+                {githubTotalDownloads !== null ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditTotalDownloads(String(githubTotalDownloads))
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3.5 py-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
+                  >
+                    Use GitHub Total ({githubTotalDownloads.toLocaleString()})
+                  </button>
+                ) : null}
+              </div>
             </form>
 
             {/* Daily Stats Calibration */}
