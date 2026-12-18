@@ -285,8 +285,9 @@ const LEGACY_REVIEWS_CACHE_KEY = 'msbd_legacy_reviews_v1';
 const LEGACY_SUMMARY_CACHE_KEY = 'msbd_legacy_review_summary_v1';
 const PRIMARY_REVIEWS_CACHE_KEY = 'msbd_primary_reviews_v1';
 const PRIMARY_SUMMARY_CACHE_KEY = 'msbd_primary_review_summary_v1';
-const LEGACY_REVIEWS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-const PRIMARY_REVIEWS_CACHE_TTL_MS = 3 * 60 * 1000;
+const LEGACY_REVIEWS_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const PRIMARY_REVIEWS_CACHE_TTL_MS = 30 * 60 * 1000;
+const PUBLIC_REVIEWS_QUERY_LIMIT = 15;
 
 function readCachedJson<T>(
   key: string,
@@ -379,6 +380,29 @@ function mergeReviewSummaries(
   };
 }
 
+export function getCachedReviewsSnapshot(): AppReviewRecord[] {
+  const cachedPrimary =
+    readCachedJson<AppReviewRecord[]>(
+      PRIMARY_REVIEWS_CACHE_KEY,
+      PRIMARY_REVIEWS_CACHE_TTL_MS,
+      true
+    ) ?? [];
+  const cachedLegacy = legacyReviewsCache ?? [];
+  if (cachedPrimary.length === 0 && cachedLegacy.length === 0) return [];
+  return mergeReviewLists(cachedPrimary, cachedLegacy);
+}
+
+export function getCachedReviewSummarySnapshot(): ReviewSummaryData {
+  const cachedPrimary =
+    readCachedJson<ReviewSummaryData>(
+      PRIMARY_SUMMARY_CACHE_KEY,
+      PRIMARY_REVIEWS_CACHE_TTL_MS,
+      true
+    ) ?? EMPTY_REVIEW_SUMMARY;
+  const cachedLegacy = legacySummaryCache ?? EMPTY_REVIEW_SUMMARY;
+  return mergeReviewSummaries(cachedPrimary, cachedLegacy);
+}
+
 export async function fetchLegacyReviews(
   force = false
 ): Promise<AppReviewRecord[]> {
@@ -393,11 +417,14 @@ export async function fetchLegacyReviews(
       return fresh;
     }
   }
+  if (isProjectQuotaBlocked()) {
+    return legacyReviewsCache ?? [];
+  }
   try {
     const q = query(
       collection(legacyReviewsDb, 'app_reviews'),
       orderBy('createdAt', 'desc'),
-      limit(30)
+      limit(PUBLIC_REVIEWS_QUERY_LIMIT)
     );
     const snap = await getDocs(q);
     const mapped = snap.docs.map((docSnap) => {
@@ -412,7 +439,10 @@ export async function fetchLegacyReviews(
     legacyReviewsCache = mapped;
     writeCachedJson(LEGACY_REVIEWS_CACHE_KEY, mapped);
     return mapped;
-  } catch {
+  } catch (err) {
+    if (isQuotaExceededError(err)) {
+      markProjectQuotaBlocked();
+    }
     return legacyReviewsCache ?? [];
   }
 }
@@ -429,6 +459,9 @@ async function fetchLegacyReviewSummary(
       legacySummaryCache = fresh;
       return fresh;
     }
+  }
+  if (isProjectQuotaBlocked()) {
+    return legacySummaryCache ?? EMPTY_REVIEW_SUMMARY;
   }
   try {
     const snap = await getDoc(doc(legacyReviewsDb, 'review_stats', 'summary'));
@@ -450,7 +483,10 @@ async function fetchLegacyReviewSummary(
     legacySummaryCache = summary;
     writeCachedJson(LEGACY_SUMMARY_CACHE_KEY, summary);
     return summary;
-  } catch {
+  } catch (err) {
+    if (isQuotaExceededError(err)) {
+      markProjectQuotaBlocked();
+    }
     return legacySummaryCache ?? EMPTY_REVIEW_SUMMARY;
   }
 }
@@ -513,6 +549,9 @@ function mapReviewDoc(
   };
 }
 
+let inFlightPrimaryReviews: Promise<AppReviewRecord[]> | null = null;
+let inFlightPrimarySummary: Promise<ReviewSummaryData> | null = null;
+
 async function fetchPrimaryRecentReviews(
   force = false
 ): Promise<AppReviewRecord[]> {
@@ -534,14 +573,44 @@ async function fetchPrimaryRecentReviews(
     );
   }
 
-  const snap = await getDocs(
-    query(collection(db, 'app_reviews'), orderBy('createdAt', 'desc'), limit(30))
-  );
-  const mapped = snap.docs.map((docSnap) =>
-    mapReviewDoc(docSnap.id, docSnap.data() as Record<string, unknown>, 'primary')
-  );
-  writeCachedJson(PRIMARY_REVIEWS_CACHE_KEY, mapped);
-  return mapped;
+  if (!inFlightPrimaryReviews) {
+    inFlightPrimaryReviews = (async () => {
+      try {
+        const snap = await getDocs(
+          query(
+            collection(db, 'app_reviews'),
+            orderBy('createdAt', 'desc'),
+            limit(PUBLIC_REVIEWS_QUERY_LIMIT)
+          )
+        );
+        const mapped = snap.docs.map((docSnap) =>
+          mapReviewDoc(
+            docSnap.id,
+            docSnap.data() as Record<string, unknown>,
+            'primary'
+          )
+        );
+        writeCachedJson(PRIMARY_REVIEWS_CACHE_KEY, mapped);
+        return mapped;
+      } catch (err) {
+        if (isQuotaExceededError(err)) {
+          markProjectQuotaBlocked();
+          return (
+            readCachedJson<AppReviewRecord[]>(
+              PRIMARY_REVIEWS_CACHE_KEY,
+              PRIMARY_REVIEWS_CACHE_TTL_MS,
+              true
+            ) ?? []
+          );
+        }
+        throw err;
+      } finally {
+        inFlightPrimaryReviews = null;
+      }
+    })();
+  }
+
+  return inFlightPrimaryReviews;
 }
 
 async function fetchPrimaryReviewSummary(
@@ -565,20 +634,42 @@ async function fetchPrimaryReviewSummary(
     );
   }
 
-  const snap = await getDoc(doc(db, 'review_stats', 'summary'));
-  const summary: ReviewSummaryData = !snap.exists()
-    ? EMPTY_REVIEW_SUMMARY
-    : {
-        totalReviews: Number(snap.data().totalReviews ?? 0),
-        ratingSum: Number(snap.data().ratingSum ?? 0),
-        star1: Number(snap.data().star1 ?? 0),
-        star2: Number(snap.data().star2 ?? 0),
-        star3: Number(snap.data().star3 ?? 0),
-        star4: Number(snap.data().star4 ?? 0),
-        star5: Number(snap.data().star5 ?? 0),
-      };
-  writeCachedJson(PRIMARY_SUMMARY_CACHE_KEY, summary);
-  return summary;
+  if (!inFlightPrimarySummary) {
+    inFlightPrimarySummary = (async () => {
+      try {
+        const snap = await getDoc(doc(db, 'review_stats', 'summary'));
+        const summary: ReviewSummaryData = !snap.exists()
+          ? EMPTY_REVIEW_SUMMARY
+          : {
+              totalReviews: Number(snap.data().totalReviews ?? 0),
+              ratingSum: Number(snap.data().ratingSum ?? 0),
+              star1: Number(snap.data().star1 ?? 0),
+              star2: Number(snap.data().star2 ?? 0),
+              star3: Number(snap.data().star3 ?? 0),
+              star4: Number(snap.data().star4 ?? 0),
+              star5: Number(snap.data().star5 ?? 0),
+            };
+        writeCachedJson(PRIMARY_SUMMARY_CACHE_KEY, summary);
+        return summary;
+      } catch (err) {
+        if (isQuotaExceededError(err)) {
+          markProjectQuotaBlocked();
+          return (
+            readCachedJson<ReviewSummaryData>(
+              PRIMARY_SUMMARY_CACHE_KEY,
+              PRIMARY_REVIEWS_CACHE_TTL_MS,
+              true
+            ) ?? EMPTY_REVIEW_SUMMARY
+          );
+        }
+        throw err;
+      } finally {
+        inFlightPrimarySummary = null;
+      }
+    })();
+  }
+
+  return inFlightPrimarySummary;
 }
 
 export async function fetchRecentReviews(

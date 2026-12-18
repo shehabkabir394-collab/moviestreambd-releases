@@ -60,6 +60,7 @@ import {
   fetchActivityCounts,
   getCachedAnalyticsSnapshot,
   getTodayDateKey,
+  isProjectQuotaBlocked,
   isQuotaExceededError,
   type ActivityCountsData,
   type AnalyticsOverviewData,
@@ -149,6 +150,9 @@ export function AdminPanel({
   const [dataSource, setDataSource] = useState<'primary' | 'legacy'>('legacy');
   const [loadingData, setLoadingData] = useState<boolean>(false);
   const [panelError, setPanelError] = useState<string | null>(null);
+  const [quotaReachedNotice, setQuotaReachedNotice] = useState<boolean>(() =>
+    isProjectQuotaBlocked()
+  );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Analytics state
@@ -161,7 +165,9 @@ export function AdminPanel({
   );
   const [adminActivity, setAdminActivity] =
     useState<ActivityCountsData>(activity);
-  const [dailyHistory, setDailyHistory] = useState<DailyStatsData[]>([]);
+  const [dailyHistory, setDailyHistory] = useState<DailyStatsData[]>(
+    () => getCachedAnalyticsSnapshot()?.dailyHistory ?? []
+  );
   const [chartMetric, setChartMetric] = useState<DailyMetricKey>('downloads');
   const [chartRange, setChartRange] = useState<7 | 14 | 30>(14);
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
@@ -169,7 +175,9 @@ export function AdminPanel({
     PlatformBreakdownItem[]
   >([]);
   const [recentDevices, setRecentDevices] = useState<DeviceSessionRecord[]>([]);
-  const [events, setEvents] = useState<DownloadEventRecord[]>([]);
+  const [events, setEvents] = useState<DownloadEventRecord[]>(
+    () => getCachedAnalyticsSnapshot()?.recentEvents ?? []
+  );
   const [eventEditionFilter, setEventEditionFilter] = useState<
     'all' | 'mobile' | 'tv'
   >('all');
@@ -389,12 +397,16 @@ export function AdminPanel({
           onPortalConfigSavedRef.current(configRes.value);
         }
 
-        if (quotaHit) {
+        if (quotaHit || isProjectQuotaBlocked()) {
+          setQuotaReachedNotice(true);
           setPanelError(
-            'Firestore daily free-tier read quota is currently reached. Showing cached stats where available; quota resets daily at midnight Pacific.'
+            'Firestore daily free-tier read quota (50,000 read units/day) is currently reached for project nomadic-house-gc43l. Showing cached stats where available; quota resets daily at midnight Pacific.'
           );
         } else if (warnings.length > 0) {
+          setQuotaReachedNotice(false);
           setPanelError(warnings[0]);
+        } else {
+          setQuotaReachedNotice(false);
         }
       } finally {
         setLoadingData(false);
@@ -1055,10 +1067,22 @@ export function AdminPanel({
       {panelError ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs sm:text-sm text-amber-200"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs sm:text-sm text-amber-200"
         >
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <span>{panelError}</span>
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{panelError}</span>
+          </div>
+          {quotaReachedNotice ? (
+            <a
+              href="https://console.firebase.google.com/project/nomadic-house-gc43l/firestore/databases/ai-studio-moviestreambdrel-13771541-9a92-4a3f-9075-4d551f2a1281/data?openUpgradeDialog=true"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 rounded-lg border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-400/25 transition-colors"
+            >
+              View Firebase Quota / Upgrade
+            </a>
+          ) : null}
         </div>
       ) : null}
 
@@ -1185,7 +1209,8 @@ export function AdminPanel({
 
             {visibleChartDays.length === 0 ? (
               <p className="py-10 text-center text-xs text-zinc-400">
-                No daily stats recorded in Primary DB yet.
+                No daily stats recorded in{' '}
+                {dataSource === 'primary' ? 'Primary DB' : 'Legacy DB'} yet.
               </p>
             ) : (
               <div className="space-y-3">

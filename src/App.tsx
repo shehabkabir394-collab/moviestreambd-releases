@@ -28,8 +28,9 @@ import {
   type PortalConfigData,
 } from './lib/admin';
 import {
-  EMPTY_REVIEW_SUMMARY,
   fetchRecentReviews,
+  getCachedReviewsSnapshot,
+  getCachedReviewSummarySnapshot,
   getHelpfulVotedIds,
   markReviewHelpful,
   submitAppReview,
@@ -196,14 +197,25 @@ export default function App() {
     () => getCachedAnalyticsSnapshot()?.releaseStatsMap ?? {}
   );
 
-  const [reviews, setReviews] = useState<AppReviewRecord[]>([]);
+  const [reviews, setReviews] = useState<AppReviewRecord[]>(
+    getCachedReviewsSnapshot
+  );
   const [reviewSummary, setReviewSummary] = useState<ReviewSummaryData>(
-    EMPTY_REVIEW_SUMMARY
+    getCachedReviewSummarySnapshot
   );
   const [helpfulVotedIds, setHelpfulVotedIds] = useState<string[]>(() =>
     getHelpfulVotedIds()
   );
-  const [isLoadingReviews, setIsLoadingReviews] = useState<boolean>(true);
+  const [shouldLoadReviews, setShouldLoadReviews] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.location.hash === '#reviews' ||
+      window.location.hash === '#admin' ||
+      new URLSearchParams(window.location.search).get('admin') === '1'
+    );
+  });
+  const reviewsSectionRef = useRef<HTMLDivElement>(null);
+  const [isLoadingReviews, setIsLoadingReviews] = useState<boolean>(false);
   const [reviewsSyncError, setReviewsSyncError] = useState<string | null>(null);
 
   const t = PORTAL_I18N[lang];
@@ -323,6 +335,38 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (isAdminOpen) {
+      setShouldLoadReviews(true);
+    }
+  }, [isAdminOpen]);
+
+  useEffect(() => {
+    if (shouldLoadReviews || isAdminOpen) return;
+    const el = reviewsSectionRef.current;
+    if (!el || !('IntersectionObserver' in window)) {
+      setShouldLoadReviews(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setShouldLoadReviews(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '450px 0px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shouldLoadReviews, isAdminOpen]);
+
+  useEffect(() => {
+    if (!shouldLoadReviews) return;
+
+    if (reviews.length === 0) {
+      setIsLoadingReviews(true);
+    }
+
     const unsubReviews = subscribeToRecentReviews(
       (items) => {
         setReviews(items);
@@ -352,6 +396,13 @@ export default function App() {
       }
     );
 
+    return () => {
+      unsubReviews();
+      unsubReviewSummary();
+    };
+  }, [shouldLoadReviews]);
+
+  useEffect(() => {
     let active = true;
     void fetchPortalConfig().then((cfg) => {
       if (!active) return;
@@ -370,6 +421,8 @@ export default function App() {
     const handleHashChange = () => {
       if (window.location.hash === '#admin') {
         setIsAdminOpen(true);
+      } else if (window.location.hash === '#reviews') {
+        setShouldLoadReviews(true);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -386,8 +439,6 @@ export default function App() {
 
     return () => {
       active = false;
-      unsubReviews();
-      unsubReviewSummary();
       unsubAuth();
       window.removeEventListener('hashchange', handleHashChange);
       window.removeEventListener('keydown', handleKeyDown);
@@ -1243,19 +1294,21 @@ export default function App() {
           <InstallGuideSection lang={lang} edition={edition} />
 
           {/* COMMUNITY RATINGS & REVIEWS */}
-          <AppReviewsSection
-            reviews={reviews}
-            summary={reviewSummary}
-            mobileReleases={mobileReleases}
-            tvReleases={tvReleases}
-            edition={edition}
-            helpfulVotedIds={helpfulVotedIds}
-            isLoading={isLoadingReviews}
-            syncError={reviewsSyncError}
-            onSubmitReview={handleSubmitReview}
-            onMarkHelpful={handleMarkHelpful}
-            onRefresh={() => void refreshReviews()}
-          />
+          <div ref={reviewsSectionRef}>
+            <AppReviewsSection
+              reviews={reviews}
+              summary={reviewSummary}
+              mobileReleases={mobileReleases}
+              tvReleases={tvReleases}
+              edition={edition}
+              helpfulVotedIds={helpfulVotedIds}
+              isLoading={isLoadingReviews}
+              syncError={reviewsSyncError}
+              onSubmitReview={handleSubmitReview}
+              onMarkHelpful={handleMarkHelpful}
+              onRefresh={() => void refreshReviews()}
+            />
+          </div>
 
           {/* FAQ */}
           <FaqSection lang={lang} />

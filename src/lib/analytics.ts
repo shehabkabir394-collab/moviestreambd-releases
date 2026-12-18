@@ -66,16 +66,18 @@ export interface DownloadEventRecord {
 const DEVICE_ID_STORAGE_KEY = 'msbd_device_id';
 const HEARTBEAT_STORAGE_KEY = 'msbd_last_heartbeat_at';
 const ANALYTICS_CACHE_STORAGE_KEY = 'msbd_analytics_snapshot_v1';
-const HEARTBEAT_INTERVAL_MS = 30 * 60 * 1000;
-export const ANALYTICS_CACHE_TTL_MS = 5 * 60 * 1000;
+const HEARTBEAT_INTERVAL_MS = 6 * 60 * 60 * 1000;
+export const ANALYTICS_CACHE_TTL_MS = 15 * 60 * 1000;
 const RELEASE_TAG_REGEX = /^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9._-]+)?$/;
 
 export interface CachedAnalyticsSnapshot {
   overview?: AnalyticsOverviewData;
   dailyStats?: DailyStatsData;
+  dailyHistory?: DailyStatsData[];
   activity?: ActivityCountsData;
   releaseStatsMap?: Record<string, number>;
   recentEvents?: DownloadEventRecord[];
+  source?: 'primary' | 'legacy';
   savedAtMs: number;
 }
 
@@ -100,9 +102,9 @@ export function getCachedAnalyticsSnapshot(): CachedAnalyticsSnapshot | null {
 }
 
 const LEGACY_QUOTA_COOLDOWN_KEY = 'msbd_legacy_quota_until';
-const LEGACY_QUOTA_COOLDOWN_MS = 30 * 60 * 1000;
+const LEGACY_QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
 const PROJECT_QUOTA_COOLDOWN_KEY = 'msbd_project_quota_until';
-const PROJECT_QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
+const PROJECT_QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
 const LEGACY_BASELINE_OVERVIEW: AnalyticsOverviewData = {
   totalDownloads: 423,
   uniqueDevices: 473,
@@ -156,10 +158,12 @@ async function runWithAnalyticsFallback<T>(
       return await operation(analyticsDb, false);
     } catch (err) {
       if (isQuotaExceededError(err)) {
+        // analyticsDb and primaryDb share project nomadic-house-gc43l free-tier quota
         markLegacyQuotaBlocked();
-      } else {
-        markLegacyQuotaBlocked();
+        markProjectQuotaBlocked();
+        throw err;
       }
+      markLegacyQuotaBlocked();
     }
   }
   try {
@@ -357,6 +361,9 @@ export async function registerDeviceHeartbeat(force = false): Promise<void> {
         // Ignore storage errors
       }
     } catch (error) {
+      if (isQuotaExceededError(error)) {
+        markProjectQuotaBlocked();
+      }
       handleFirestoreError(error, OperationType.WRITE, `devices/${deviceId}`);
     }
   };
