@@ -1314,7 +1314,7 @@ export default function App() {
           <FaqSection lang={lang} />
 
           {/* FOOTER */}
-          <footer className="flex flex-col items-center justify-between gap-2.5 border-t border-white/[0.085] pt-7 pb-[92px] text-center text-[0.8rem] text-zinc-500 md:flex-row md:py-9 md:text-left">
+          <footer className="flex flex-col items-center justify-center gap-2.5 border-t border-white/[0.085] pt-7 pb-[92px] text-center text-[0.8rem] text-zinc-500 md:py-9">
             <div
               onClick={handleFooterSecretTap}
               className="inline-flex select-none cursor-default items-center gap-2"
@@ -1325,14 +1325,6 @@ export default function App() {
                 <span>{t.footer_note}</span>
               </span>
             </div>
-            <a
-              href={GITHUB_RELEASES_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-semibold text-zinc-400 transition-colors hover:text-white"
-            >
-              {t.all_releases}
-            </a>
           </footer>
         </main>
       )}
