@@ -849,9 +849,57 @@ async function startServer() {
     process.env.NODE_ENV === 'production' ||
     (process.env.npm_lifecycle_event === 'start' && fs.existsSync(distIndexPath));
 
-  app.get('/api/portal-config', (_req, res) => {
+  let portalConfigHydratedAt = 0;
+  const PORTAL_CONFIG_SERVER_TTL_MS = 10 * 60 * 1000;
+
+  async function hydratePortalConfigFromFirestore(): Promise<void> {
+    if (Date.now() - portalConfigHydratedAt < PORTAL_CONFIG_SERVER_TTL_MS) {
+      return;
+    }
+    portalConfigHydratedAt = Date.now();
+    try {
+      const { projectId, firestoreDatabaseId } = getFirebaseProjectConfig();
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(firestoreDatabaseId)}/documents/portal_config/settings`;
+      const r = await fetch(url, { signal: AbortSignal.timeout(4000) });
+      if (!r.ok) return;
+      const docJson = (await r.json()) as {
+        fields?: Record<
+          string,
+          { stringValue?: string; booleanValue?: boolean; timestampValue?: string }
+        >;
+      };
+      const f = docJson.fields;
+      if (!f) return;
+      const rawTone = f.bannerTone?.stringValue;
+      const updatedTs = f.updatedAt?.timestampValue
+        ? Date.parse(f.updatedAt.timestampValue)
+        : 0;
+      if (updatedTs > portalConfigState.updatedAtMs || portalConfigState.updatedAtMs === 0) {
+        portalConfigState = {
+          bannerEnabled: Boolean(f.bannerEnabled?.booleanValue),
+          bannerText: (f.bannerText?.stringValue || '').trim().slice(0, 240),
+          bannerTone:
+            rawTone === 'warning' || rawTone === 'crimson' ? rawTone : 'info',
+          defaultEdition:
+            f.defaultEdition?.stringValue === 'tv' ? 'tv' : 'mobile',
+          downloadsPaused: Boolean(f.downloadsPaused?.booleanValue),
+          tvApkOverrideUrl: (f.tvApkOverrideUrl?.stringValue || '')
+            .trim()
+            .slice(0, 500),
+          updatedAtMs: updatedTs || Date.now(),
+          updatedBy: f.updatedBy?.stringValue || '',
+        };
+        persistPortalConfig(portalConfigState);
+      }
+    } catch {
+      // Fall back to persisted/default state
+    }
+  }
+
+  app.get('/api/portal-config', async (_req, res) => {
+    await hydratePortalConfigFromFirestore();
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ ok: true, config: portalConfigState });
+    res.json({ ok: true, hydrated: true, config: portalConfigState });
   });
 
   app.post('/api/portal-config', async (req, res) => {

@@ -48,6 +48,7 @@ import {
   fetchReleaseStatsMap,
   getCachedAnalyticsSnapshot,
   getTodayDateKey,
+  isProjectQuotaBlocked,
   recordApkDownload,
   registerDeviceHeartbeat,
   saveCachedAnalyticsSnapshot,
@@ -215,6 +216,7 @@ export default function App() {
     );
   });
   const reviewsSectionRef = useRef<HTMLDivElement>(null);
+  const prevReviewTotalRef = useRef<number | null>(null);
   const [isLoadingReviews, setIsLoadingReviews] = useState<boolean>(false);
   const [reviewsSyncError, setReviewsSyncError] = useState<string | null>(null);
 
@@ -322,7 +324,7 @@ export default function App() {
   const refreshReviews = useCallback(async () => {
     setIsLoadingReviews(true);
     try {
-      const latestReviews = await fetchRecentReviews();
+      const latestReviews = await fetchRecentReviews(true);
       setReviews(latestReviews);
       setReviewsSyncError(null);
     } catch {
@@ -390,6 +392,18 @@ export default function App() {
     const unsubReviewSummary = subscribeToReviewSummary(
       (summary) => {
         setReviewSummary(summary);
+        if (
+          prevReviewTotalRef.current !== null &&
+          summary.totalReviews !== prevReviewTotalRef.current &&
+          !isProjectQuotaBlocked()
+        ) {
+          void fetchRecentReviews(true)
+            .then((latest) => {
+              setReviews(latest);
+            })
+            .catch(() => {});
+        }
+        prevReviewTotalRef.current = summary.totalReviews;
       },
       () => {
         // Fallback summary computed client-side from reviews
@@ -435,10 +449,15 @@ export default function App() {
     window.addEventListener('hashchange', handleHashChange);
     window.addEventListener('keydown', handleKeyDown);
 
-    void registerDeviceHeartbeat().catch(() => {});
+    const heartbeatTimer = window.setTimeout(() => {
+      if (document.visibilityState === 'visible') {
+        void registerDeviceHeartbeat().catch(() => {});
+      }
+    }, 3500);
 
     return () => {
       active = false;
+      window.clearTimeout(heartbeatTimer);
       unsubAuth();
       window.removeEventListener('hashchange', handleHashChange);
       window.removeEventListener('keydown', handleKeyDown);

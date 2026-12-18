@@ -11,6 +11,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -18,7 +19,7 @@ import {
   setDoc,
   Timestamp,
   where,
-  type Firestore,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import {
   analyticsDb,
@@ -28,6 +29,7 @@ import {
   OperationType,
 } from './firebase';
 import {
+  clearProjectQuotaBlocked,
   getCachedAnalyticsSnapshot,
   isProjectQuotaBlocked,
   isQuotaExceededError,
@@ -42,8 +44,10 @@ import {
 } from './analytics';
 import {
   APP_VERSION_PATTERN,
-  fetchLegacyReviews,
+  EMPTY_REVIEW_SUMMARY,
+  fetchLegacyReviewsForMigration,
   type AppReviewRecord,
+  type ReviewSummaryData,
 } from './reviews';
 import type { AppEdition } from '../data/releases';
 
@@ -86,7 +90,15 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfigData = {
   updatedBy: '',
 };
 
-const PORTAL_CONFIG_CACHE_KEY = 'msbd_portal_config_v1';
+const PORTAL_CONFIG_CACHE_KEY = 'msbd_portal_config_v2';
+const ADMIN_DEVICES_CACHE_KEY = 'msbd_admin_devices_v2';
+const ADMIN_REVIEWS_CACHE_KEY = 'msbd_admin_reviews_v2';
+const PLATFORM_CACHE_KEY = 'msbd_platform_breakdown_v2';
+const LEGACY_MIGRATED_KEY = 'msbd_legacy_migrated_v1';
+
+const ADMIN_CACHE_TTL_MS = 15 * 60 * 1000;
+const PLATFORM_CACHE_TTL_MS = 60 * 60 * 1000;
+const PORTAL_CONFIG_CACHE_TTL_MS = 30 * 60 * 1000;
 
 export interface DeviceSessionRecord {
   deviceId: string;
@@ -109,7 +121,63 @@ export interface AdminCheckResult {
   reason?: string;
 }
 
+export interface LegacyMigrationResult {
+  totalDownloads: number;
+  uniqueDevices: number;
+  mergedDaily: number;
+  mergedReleases: number;
+  migratedReviews: number;
+}
+
 const DATE_KEY_REGEX = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+
+function readTimedCache<T>(
+  key: string,
+  ttlMs: number,
+  ignoreExpiry = false
+): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAtMs?: number; data?: T } | null;
+    if (!parsed || typeof parsed !== 'object' || parsed.data === undefined) {
+      return null;
+    }
+    if (
+      !ignoreExpiry &&
+      (!parsed.savedAtMs || Date.now() - parsed.savedAtMs > ttlMs)
+    ) {
+      return null;
+    }
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeTimedCache<T>(key: string, data: T): void {
+  try {
+    localStorage.setItem(key, JSON.stringify({ savedAtMs: Date.now(), data }));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function isLegacyMigrationMarkedDone(): boolean {
+  try {
+    return localStorage.getItem(LEGACY_MIGRATED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markLegacyMigrationDone(): void {
+  try {
+    localStorage.setItem(LEGACY_MIGRATED_KEY, '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export async function signInAdminWithGoogle(): Promise<User> {
   const provider = new GoogleAuthProvider();
@@ -151,24 +219,145 @@ export async function checkIsUserAdmin(
   };
 }
 
-function resolveAnalyticsTarget(source: 'primary' | 'legacy'): Firestore {
-  return source === 'legacy' ? analyticsDb : db;
+export function subscribeToAdminLiveDocs(
+  todayKey: string,
+  callbacks: {
+    onOverview: (data: AnalyticsOverviewData) => void;
+    onTodayStats: (data: DailyStatsData) => void;
+    onReviewSummary: (data: ReviewSummaryData) => void;
+    onPortalConfig: (data: PortalConfigData) => void;
+    onQuotaError?: () => void;
+  }
+): Unsubscribe {
+  if (isProjectQuotaBlocked()) {
+    return () => {};
+  }
+
+  const handleListenerErr = (err: unknown) => {
+    if (isQuotaExceededError(err)) {
+      markProjectQuotaBlocked();
+      callbacks.onQuotaError?.();
+    }
+  };
+
+  const unsubOverview = onSnapshot(
+    doc(db, 'analytics', 'overview'),
+    (snap) => {
+      clearProjectQuotaBlocked();
+      if (!snap.exists()) {
+        callbacks.onOverview({ totalDownloads: 0, uniqueDevices: 0 });
+        return;
+      }
+      const d = snap.data();
+      const next: AnalyticsOverviewData = {
+        totalDownloads: Number(d?.totalDownloads ?? 0),
+        uniqueDevices: Number(d?.uniqueDevices ?? 0),
+      };
+      saveCachedAnalyticsSnapshot({ overview: next });
+      callbacks.onOverview(next);
+    },
+    handleListenerErr
+  );
+
+  const unsubToday = onSnapshot(
+    doc(db, 'daily_stats', todayKey),
+    (snap) => {
+      clearProjectQuotaBlocked();
+      if (!snap.exists()) {
+        callbacks.onTodayStats({
+          dateKey: todayKey,
+          downloads: 0,
+          newDevices: 0,
+          activeDevices: 0,
+        });
+        return;
+      }
+      const d = snap.data();
+      const next: DailyStatsData = {
+        dateKey: todayKey,
+        downloads: Number(d?.downloads ?? 0),
+        newDevices: Number(d?.newDevices ?? 0),
+        activeDevices: Number(d?.activeDevices ?? 0),
+      };
+      saveCachedAnalyticsSnapshot({ dailyStats: next });
+      callbacks.onTodayStats(next);
+    },
+    handleListenerErr
+  );
+
+  const unsubReviews = onSnapshot(
+    doc(db, 'review_stats', 'summary'),
+    (snap) => {
+      clearProjectQuotaBlocked();
+      if (!snap.exists()) {
+        callbacks.onReviewSummary(EMPTY_REVIEW_SUMMARY);
+        return;
+      }
+      const d = snap.data();
+      callbacks.onReviewSummary({
+        totalReviews: Number(d?.totalReviews ?? 0),
+        ratingSum: Number(d?.ratingSum ?? 0),
+        star1: Number(d?.star1 ?? 0),
+        star2: Number(d?.star2 ?? 0),
+        star3: Number(d?.star3 ?? 0),
+        star4: Number(d?.star4 ?? 0),
+        star5: Number(d?.star5 ?? 0),
+      });
+    },
+    handleListenerErr
+  );
+
+  const unsubConfig = onSnapshot(
+    doc(db, 'portal_config', 'settings'),
+    (snap) => {
+      clearProjectQuotaBlocked();
+      if (!snap.exists()) return;
+      const d = snap.data();
+      const ts = d.updatedAt as Timestamp | undefined;
+      const cfg = normalizePortalConfig({
+        bannerEnabled: Boolean(d.bannerEnabled),
+        bannerText: typeof d.bannerText === 'string' ? d.bannerText : '',
+        bannerTone: d.bannerTone as BannerTone,
+        defaultEdition: d.defaultEdition as AppEdition,
+        downloadsPaused: Boolean(d.downloadsPaused),
+        tvApkOverrideUrl:
+          typeof d.tvApkOverrideUrl === 'string' ? d.tvApkOverrideUrl : '',
+        updatedAtMs:
+          ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now(),
+        updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : '',
+      });
+      writeCachedPortalConfig(cfg);
+      callbacks.onPortalConfig(cfg);
+    },
+    handleListenerErr
+  );
+
+  return () => {
+    unsubOverview();
+    unsubToday();
+    unsubReviews();
+    unsubConfig();
+  };
 }
 
-const PLATFORM_CACHE_KEY = 'msbd_platform_breakdown_v1';
-const PLATFORM_CACHE_TTL_MS = 30 * 60 * 1000;
-
 export async function fetchOverviewForAdmin(
-  source: 'primary' | 'legacy' = 'primary'
+  force = false
 ): Promise<AnalyticsOverviewData> {
-  if (isProjectQuotaBlocked()) {
-    const cached = getCachedAnalyticsSnapshot()?.overview;
-    if (cached) return cached;
+  const cached = getCachedAnalyticsSnapshot();
+  if (
+    !force &&
+    cached?.overview &&
+    Date.now() - cached.savedAtMs < ADMIN_CACHE_TTL_MS
+  ) {
+    return cached.overview;
   }
-  const targetDb = resolveAnalyticsTarget(source);
+  if (isProjectQuotaBlocked()) {
+    if (cached?.overview) return cached.overview;
+  }
   const path = 'analytics/overview';
   try {
-    const snap = await getDoc(doc(targetDb, 'analytics', 'overview'));
+    const snap = await getDoc(doc(db, 'analytics', 'overview'));
+    clearProjectQuotaBlocked();
     if (!snap.exists()) {
       return { totalDownloads: 0, uniqueDevices: 0 };
     }
@@ -177,49 +366,43 @@ export async function fetchOverviewForAdmin(
       totalDownloads: Number(d?.totalDownloads ?? 0),
       uniqueDevices: Number(d?.uniqueDevices ?? 0),
     };
-    saveCachedAnalyticsSnapshot({ overview, source });
+    saveCachedAnalyticsSnapshot({ overview });
     return overview;
   } catch (error) {
     if (isQuotaExceededError(error)) {
       markProjectQuotaBlocked();
-      const cached = getCachedAnalyticsSnapshot()?.overview;
-      if (cached) return cached;
+      if (cached?.overview) return cached.overview;
     }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
 
-function getRecentUtcDateKeys(daysCount: number): string[] {
-  const keys: string[] = [];
-  const now = new Date();
-  for (let i = daysCount - 1; i >= 0; i -= 1) {
-    const d = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i)
-    );
-    keys.push(d.toISOString().slice(0, 10));
-  }
-  return keys;
-}
-
 export async function fetchDailyStatsHistory(
   daysCount = 14,
-  source: 'primary' | 'legacy' = 'primary'
+  force = false
 ): Promise<DailyStatsData[]> {
   const path = 'daily_stats';
   const clamped = Math.min(30, Math.max(1, Math.round(daysCount)));
-  if (isProjectQuotaBlocked()) {
-    const cached = getCachedAnalyticsSnapshot()?.dailyHistory;
-    if (cached) return cached;
+  const cached = getCachedAnalyticsSnapshot();
+  if (
+    !force &&
+    cached?.dailyHistory &&
+    Date.now() - cached.savedAtMs < ADMIN_CACHE_TTL_MS
+  ) {
+    return cached.dailyHistory;
   }
-  const targetDb = resolveAnalyticsTarget(source);
+  if (isProjectQuotaBlocked()) {
+    if (cached?.dailyHistory) return cached.dailyHistory;
+  }
 
   try {
     const q = query(
-      collection(targetDb, path),
+      collection(db, path),
       orderBy('dateKey', 'desc'),
       limit(clamped)
     );
     const snap = await getDocs(q);
+    clearProjectQuotaBlocked();
     const items = snap.docs
       .map((docSnap) => {
         const d = docSnap.data();
@@ -231,108 +414,40 @@ export async function fetchDailyStatsHistory(
         };
       })
       .sort((a, b) => a.dateKey.localeCompare(b.dateKey));
-    if (items.length > 0) {
-      saveCachedAnalyticsSnapshot({ dailyHistory: items, source });
-      return items;
-    }
+    saveCachedAnalyticsSnapshot({ dailyHistory: items });
+    return items;
   } catch (error) {
     if (isQuotaExceededError(error)) {
       markProjectQuotaBlocked();
-      const cached = getCachedAnalyticsSnapshot()?.dailyHistory;
-      if (cached) return cached;
-      handleFirestoreError(error, OperationType.LIST, path);
+      if (cached?.dailyHistory) return cached.dailyHistory;
     }
-    if (source !== 'legacy') {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  }
-
-  if (source === 'legacy') {
-    const keys = getRecentUtcDateKeys(clamped);
-    const settled = await Promise.allSettled(
-      keys.map(async (dateKey) => {
-        const snap = await getDoc(doc(analyticsDb, path, dateKey));
-        if (!snap.exists()) return null;
-        const d = snap.data();
-        return {
-          dateKey: String(d.dateKey ?? dateKey),
-          downloads: Number(d.downloads ?? 0),
-          newDevices: Number(d.newDevices ?? 0),
-          activeDevices: Number(d.activeDevices ?? 0),
-        } satisfies DailyStatsData;
-      })
-    );
-    const items: DailyStatsData[] = [];
-    let quotaHit = false;
-    for (const res of settled) {
-      if (res.status === 'fulfilled' && res.value) {
-        items.push(res.value);
-      } else if (res.status === 'rejected' && isQuotaExceededError(res.reason)) {
-        quotaHit = true;
-      }
-    }
-    if (quotaHit && items.length === 0) {
-      markProjectQuotaBlocked();
-      const cached = getCachedAnalyticsSnapshot()?.dailyHistory;
-      if (cached) return cached;
-    }
-    const sorted = items.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
-    if (sorted.length > 0) {
-      saveCachedAnalyticsSnapshot({ dailyHistory: sorted, source });
-    }
-    return sorted;
-  }
-
-  return [];
-}
-
-function readStalePlatformBreakdown(): PlatformBreakdownItem[] | null {
-  try {
-    const raw = localStorage.getItem(PLATFORM_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { items?: PlatformBreakdownItem[] };
-    return Array.isArray(parsed.items) ? parsed.items : null;
-  } catch {
-    return null;
+    handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
 export async function fetchPlatformBreakdown(
-  source: 'primary' | 'legacy' = 'primary',
   force = false
 ): Promise<PlatformBreakdownItem[]> {
   if (!force) {
-    try {
-      const raw = localStorage.getItem(PLATFORM_CACHE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as {
-          source?: string;
-          savedAtMs?: number;
-          items?: PlatformBreakdownItem[];
-        };
-        if (
-          parsed.source === source &&
-          Array.isArray(parsed.items) &&
-          parsed.savedAtMs &&
-          Date.now() - parsed.savedAtMs < PLATFORM_CACHE_TTL_MS
-        ) {
-          return parsed.items;
-        }
-      }
-    } catch {
-      // Ignore storage errors
-    }
+    const fresh = readTimedCache<PlatformBreakdownItem[]>(
+      PLATFORM_CACHE_KEY,
+      PLATFORM_CACHE_TTL_MS
+    );
+    if (fresh) return fresh;
   }
 
   if (isProjectQuotaBlocked()) {
-    const stale = readStalePlatformBreakdown();
+    const stale = readTimedCache<PlatformBreakdownItem[]>(
+      PLATFORM_CACHE_KEY,
+      PLATFORM_CACHE_TTL_MS,
+      true
+    );
     if (stale) return stale;
   }
 
-  const targetDb = resolveAnalyticsTarget(source);
   const path = 'devices';
   try {
-    const devicesCol = collection(targetDb, path);
+    const devicesCol = collection(db, path);
     const results = await Promise.all(
       CLIENT_PLATFORMS.map(async (platform) => {
         const countSnap = await getCountFromServer(
@@ -344,20 +459,18 @@ export async function fetchPlatformBreakdown(
         };
       })
     );
+    clearProjectQuotaBlocked();
     const sorted = results.sort((a, b) => b.count - a.count);
-    try {
-      localStorage.setItem(
-        PLATFORM_CACHE_KEY,
-        JSON.stringify({ source, savedAtMs: Date.now(), items: sorted })
-      );
-    } catch {
-      // Ignore storage errors
-    }
+    writeTimedCache(PLATFORM_CACHE_KEY, sorted);
     return sorted;
   } catch (error) {
     if (isQuotaExceededError(error)) {
       markProjectQuotaBlocked();
-      const stale = readStalePlatformBreakdown();
+      const stale = readTimedCache<PlatformBreakdownItem[]>(
+        PLATFORM_CACHE_KEY,
+        PLATFORM_CACHE_TTL_MS,
+        true
+      );
       if (stale) return stale;
     }
     handleFirestoreError(error, OperationType.LIST, path);
@@ -365,20 +478,35 @@ export async function fetchPlatformBreakdown(
 }
 
 export async function fetchRecentDevices(
-  maxCount = 40,
-  source: 'primary' | 'legacy' = 'primary'
+  maxCount = 15,
+  force = false
 ): Promise<DeviceSessionRecord[]> {
-  const targetDb = resolveAnalyticsTarget(source);
+  if (!force) {
+    const fresh = readTimedCache<DeviceSessionRecord[]>(
+      ADMIN_DEVICES_CACHE_KEY,
+      ADMIN_CACHE_TTL_MS
+    );
+    if (fresh) return fresh;
+  }
+  if (isProjectQuotaBlocked()) {
+    const stale = readTimedCache<DeviceSessionRecord[]>(
+      ADMIN_DEVICES_CACHE_KEY,
+      ADMIN_CACHE_TTL_MS,
+      true
+    );
+    if (stale) return stale;
+  }
   const path = 'devices';
-  const clamped = Math.min(100, Math.max(1, Math.round(maxCount)));
+  const clamped = Math.min(50, Math.max(1, Math.round(maxCount)));
   try {
     const q = query(
-      collection(targetDb, path),
+      collection(db, path),
       orderBy('lastSeenAt', 'desc'),
       limit(clamped)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((docSnap) => {
+    clearProjectQuotaBlocked();
+    const items = snap.docs.map((docSnap) => {
       const d = docSnap.data();
       const firstTs = d.firstSeenAt as Timestamp | undefined;
       const lastTs = d.lastSeenAt as Timestamp | undefined;
@@ -398,9 +526,17 @@ export async function fetchRecentDevices(
             : 0,
       };
     });
+    writeTimedCache(ADMIN_DEVICES_CACHE_KEY, items);
+    return items;
   } catch (error) {
     if (isQuotaExceededError(error)) {
       markProjectQuotaBlocked();
+      const stale = readTimedCache<DeviceSessionRecord[]>(
+        ADMIN_DEVICES_CACHE_KEY,
+        ADMIN_CACHE_TTL_MS,
+        true
+      );
+      if (stale) return stale;
     }
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -408,22 +544,29 @@ export async function fetchRecentDevices(
 
 export async function fetchAdminDownloadEvents(
   maxCount = 20,
-  source: 'primary' | 'legacy' = 'primary'
+  force = false
 ): Promise<DownloadEventRecord[]> {
-  if (isProjectQuotaBlocked()) {
-    const cached = getCachedAnalyticsSnapshot()?.recentEvents;
-    if (cached) return cached;
+  const cached = getCachedAnalyticsSnapshot();
+  if (
+    !force &&
+    cached?.recentEvents &&
+    Date.now() - cached.savedAtMs < ADMIN_CACHE_TTL_MS
+  ) {
+    return cached.recentEvents;
   }
-  const targetDb = resolveAnalyticsTarget(source);
+  if (isProjectQuotaBlocked()) {
+    if (cached?.recentEvents) return cached.recentEvents;
+  }
   const path = 'download_events';
   const effectiveLimit = Math.min(20, Math.max(1, Math.round(maxCount)));
   try {
     const q = query(
-      collection(targetDb, path),
+      collection(db, path),
       orderBy('createdAt', 'desc'),
       limit(effectiveLimit)
     );
     const snap = await getDocs(q);
+    clearProjectQuotaBlocked();
     const items = snap.docs.map((docSnap) => {
       const d = docSnap.data();
       const ts = d.createdAt as Timestamp | undefined;
@@ -437,29 +580,35 @@ export async function fetchAdminDownloadEvents(
           ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now(),
       };
     });
-    saveCachedAnalyticsSnapshot({ recentEvents: items, source });
+    saveCachedAnalyticsSnapshot({ recentEvents: items });
     return items;
   } catch (error) {
     if (isQuotaExceededError(error)) {
       markProjectQuotaBlocked();
-      const cached = getCachedAnalyticsSnapshot()?.recentEvents;
-      if (cached) return cached;
+      if (cached?.recentEvents) return cached.recentEvents;
     }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
 export async function fetchReleaseStatsForAdmin(
-  source: 'primary' | 'legacy' = 'primary'
+  force = false
 ): Promise<Record<string, number>> {
-  if (isProjectQuotaBlocked()) {
-    const cached = getCachedAnalyticsSnapshot()?.releaseStatsMap;
-    if (cached) return cached;
+  const cached = getCachedAnalyticsSnapshot();
+  if (
+    !force &&
+    cached?.releaseStatsMap &&
+    Date.now() - cached.savedAtMs < ADMIN_CACHE_TTL_MS
+  ) {
+    return cached.releaseStatsMap;
   }
-  const targetDb = resolveAnalyticsTarget(source);
+  if (isProjectQuotaBlocked()) {
+    if (cached?.releaseStatsMap) return cached.releaseStatsMap;
+  }
   const path = 'release_stats';
   try {
-    const snap = await getDocs(query(collection(targetDb, path), limit(20)));
+    const snap = await getDocs(query(collection(db, path), limit(20)));
+    clearProjectQuotaBlocked();
     const map: Record<string, number> = {};
     snap.forEach((docSnap) => {
       const data = docSnap.data();
@@ -467,13 +616,12 @@ export async function fetchReleaseStatsForAdmin(
         map[data.tag] = Number(data.downloads ?? 0);
       }
     });
-    saveCachedAnalyticsSnapshot({ releaseStatsMap: map, source });
+    saveCachedAnalyticsSnapshot({ releaseStatsMap: map });
     return map;
   } catch (error) {
     if (isQuotaExceededError(error)) {
       markProjectQuotaBlocked();
-      const cached = getCachedAnalyticsSnapshot()?.releaseStatsMap;
-      if (cached) return cached;
+      if (cached?.releaseStatsMap) return cached.releaseStatsMap;
     }
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -496,7 +644,11 @@ export async function updateAnalyticsOverview(
       uniqueDevices: safeDevices,
       updatedAt: serverTimestamp(),
     });
+    clearProjectQuotaBlocked();
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -524,7 +676,11 @@ export async function updateDailyStatsEntry(
       activeDevices: safeActive,
       updatedAt: serverTimestamp(),
     });
+    clearProjectQuotaBlocked();
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -547,14 +703,34 @@ export async function updateReleaseStatCount(
       downloads: safeDownloads,
       lastDownloadedAt: serverTimestamp(),
     });
+    clearProjectQuotaBlocked();
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
-async function fetchPrimaryAdminReviews(
-  maxCount = 30
+export async function fetchAdminReviews(
+  maxCount = 20,
+  force = false
 ): Promise<AppReviewRecord[]> {
+  if (!force) {
+    const fresh = readTimedCache<AppReviewRecord[]>(
+      ADMIN_REVIEWS_CACHE_KEY,
+      ADMIN_CACHE_TTL_MS
+    );
+    if (fresh) return fresh;
+  }
+  if (isProjectQuotaBlocked()) {
+    const stale = readTimedCache<AppReviewRecord[]>(
+      ADMIN_REVIEWS_CACHE_KEY,
+      ADMIN_CACHE_TTL_MS,
+      true
+    );
+    if (stale) return stale;
+  }
   const path = 'app_reviews';
   const clamped = Math.min(30, Math.max(1, Math.round(maxCount)));
   try {
@@ -564,7 +740,8 @@ async function fetchPrimaryAdminReviews(
       limit(clamped)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((docSnap) => {
+    clearProjectQuotaBlocked();
+    const items = snap.docs.map((docSnap) => {
       const d = docSnap.data();
       const ts = d.createdAt as Timestamp | undefined;
       return {
@@ -573,42 +750,28 @@ async function fetchPrimaryAdminReviews(
         reviewerName: String(d.reviewerName ?? 'Anonymous'),
         rating: Math.min(5, Math.max(1, Number(d.rating ?? 5))),
         comment: String(d.comment ?? ''),
-        appVersion: String(d.appVersion ?? 'v1.0.27'),
+        appVersion: String(d.appVersion ?? 'v1.0.34'),
         platform: (d.platform as ClientPlatform) || 'Other',
         helpfulCount: Math.max(0, Number(d.helpfulCount ?? 0)),
         createdAtMs:
           ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now(),
-        sourceDb: 'primary',
+        sourceDb: 'primary' as const,
       };
     });
+    writeTimedCache(ADMIN_REVIEWS_CACHE_KEY, items);
+    return items;
   } catch (error) {
+    if (isQuotaExceededError(error)) {
+      markProjectQuotaBlocked();
+      const stale = readTimedCache<AppReviewRecord[]>(
+        ADMIN_REVIEWS_CACHE_KEY,
+        ADMIN_CACHE_TTL_MS,
+        true
+      );
+      if (stale) return stale;
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
-}
-
-export async function fetchAdminReviews(
-  maxCount = 30
-): Promise<AppReviewRecord[]> {
-  const clamped = Math.min(30, Math.max(1, Math.round(maxCount)));
-  const [primaryRes, legacyRes] = await Promise.allSettled([
-    fetchPrimaryAdminReviews(clamped),
-    fetchLegacyReviews(true),
-  ]);
-  const primary = primaryRes.status === 'fulfilled' ? primaryRes.value : [];
-  const legacy = legacyRes.status === 'fulfilled' ? legacyRes.value : [];
-  if (primaryRes.status === 'rejected' && legacy.length === 0) {
-    throw primaryRes.reason;
-  }
-  const byId = new Map<string, AppReviewRecord>();
-  for (const r of legacy) {
-    byId.set(r.reviewId, { ...r, sourceDb: 'legacy' });
-  }
-  for (const r of primary) {
-    byId.set(r.reviewId, { ...r, sourceDb: 'primary' });
-  }
-  return Array.from(byId.values())
-    .sort((a, b) => b.createdAtMs - a.createdAtMs)
-    .slice(0, clamped);
 }
 
 export async function deleteReviewWithSummaryUpdate(
@@ -669,6 +832,17 @@ export async function deleteReviewWithSummaryUpdate(
         });
       }
     });
+    const cached = readTimedCache<AppReviewRecord[]>(
+      ADMIN_REVIEWS_CACHE_KEY,
+      ADMIN_CACHE_TTL_MS,
+      true
+    );
+    if (cached) {
+      writeTimedCache(
+        ADMIN_REVIEWS_CACHE_KEY,
+        cached.filter((r) => r.reviewId !== review.reviewId)
+      );
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -677,7 +851,7 @@ export async function deleteReviewWithSummaryUpdate(
 export async function recalculateReviewSummary(): Promise<void> {
   const path = 'review_stats/summary';
   try {
-    const reviews = await fetchPrimaryAdminReviews(30);
+    const reviews = await fetchAdminReviews(30, true);
     let star1 = 0;
     let star2 = 0;
     let star3 = 0;
@@ -708,6 +882,208 @@ export async function recalculateReviewSummary(): Promise<void> {
   }
 }
 
+// One-time Admin utility to merge historical Legacy DB records into Primary DB
+export async function migrateLegacyDataToPrimary(
+  githubTotalDownloads: number | null = null
+): Promise<LegacyMigrationResult> {
+  const [
+    primaryOverviewSnap,
+    legacyOverviewSnap,
+    primaryDailySnap,
+    legacyDailySnap,
+    primaryReleaseSnap,
+    legacyReleaseSnap,
+    legacyReviews,
+  ] = await Promise.all([
+    getDoc(doc(db, 'analytics', 'overview')),
+    getDoc(doc(analyticsDb, 'analytics', 'overview')),
+    getDocs(query(collection(db, 'daily_stats'), orderBy('dateKey', 'desc'), limit(20))),
+    getDocs(query(collection(analyticsDb, 'daily_stats'), orderBy('dateKey', 'desc'), limit(20))),
+    getDocs(query(collection(db, 'release_stats'), limit(20))),
+    getDocs(query(collection(analyticsDb, 'release_stats'), limit(20))),
+    fetchLegacyReviewsForMigration(),
+  ]);
+
+  const pDl = Number(primaryOverviewSnap.data()?.totalDownloads ?? 0);
+  const pDev = Number(primaryOverviewSnap.data()?.uniqueDevices ?? 0);
+  const lDl = Number(legacyOverviewSnap.data()?.totalDownloads ?? 0);
+  const lDev = Number(legacyOverviewSnap.data()?.uniqueDevices ?? 0);
+
+  const mergedDownloads = Math.max(pDl, lDl, githubTotalDownloads ?? 0);
+  const mergedDevices = Math.max(pDev, lDev);
+
+  await setDoc(doc(db, 'analytics', 'overview'), {
+    totalDownloads: mergedDownloads,
+    uniqueDevices: mergedDevices,
+    updatedAt: serverTimestamp(),
+  });
+
+  // Merge daily_stats (take max per dateKey)
+  const primaryDailyMap = new Map<string, DailyStatsData>();
+  primaryDailySnap.forEach((s) => {
+    const d = s.data();
+    const key = String(d.dateKey ?? s.id);
+    primaryDailyMap.set(key, {
+      dateKey: key,
+      downloads: Number(d.downloads ?? 0),
+      newDevices: Number(d.newDevices ?? 0),
+      activeDevices: Number(d.activeDevices ?? 0),
+    });
+  });
+
+  let mergedDaily = 0;
+  for (const s of legacyDailySnap.docs) {
+    const d = s.data();
+    const key = String(d.dateKey ?? s.id);
+    if (!DATE_KEY_REGEX.test(key)) continue;
+    const prev = primaryDailyMap.get(key);
+    const lDownloads = Number(d.downloads ?? 0);
+    const lNew = Number(d.newDevices ?? 0);
+    const lActive = Number(d.activeDevices ?? 0);
+    const nextDownloads = Math.max(prev?.downloads ?? 0, lDownloads);
+    const nextNew = Math.max(prev?.newDevices ?? 0, lNew);
+    const nextActive = Math.max(prev?.activeDevices ?? 0, lActive);
+    if (
+      !prev ||
+      nextDownloads > prev.downloads ||
+      nextNew > prev.newDevices ||
+      nextActive > prev.activeDevices
+    ) {
+      await setDoc(doc(db, 'daily_stats', key), {
+        dateKey: key,
+        downloads: nextDownloads,
+        newDevices: nextNew,
+        activeDevices: nextActive,
+        updatedAt: serverTimestamp(),
+      });
+      mergedDaily += 1;
+    }
+  }
+
+  // Merge release_stats (take max per tag)
+  const primaryRelMap = new Map<string, number>();
+  primaryReleaseSnap.forEach((s) => {
+    const d = s.data();
+    if (typeof d.tag === 'string') {
+      primaryRelMap.set(d.tag, Number(d.downloads ?? 0));
+    }
+  });
+
+  let mergedReleases = 0;
+  for (const s of legacyReleaseSnap.docs) {
+    const d = s.data();
+    const tag = typeof d.tag === 'string' ? d.tag.trim() : '';
+    if (!APP_VERSION_PATTERN.test(tag)) continue;
+    const lCount = Number(d.downloads ?? 0);
+    const pCount = primaryRelMap.get(tag) ?? 0;
+    if (lCount > pCount) {
+      await setDoc(doc(db, 'release_stats', sanitizeReleaseId(tag)), {
+        tag,
+        downloads: lCount,
+        lastDownloadedAt: serverTimestamp(),
+      });
+      mergedReleases += 1;
+    }
+  }
+
+  // Copy legacy reviews into Primary DB
+  let migratedReviews = 0;
+  for (const rev of legacyReviews) {
+    const safeReviewId = rev.reviewId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+    const safeDeviceId =
+      rev.deviceId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'dev_legacy';
+    if (!safeReviewId) continue;
+
+    const reviewRef = doc(db, 'app_reviews', safeReviewId);
+    const deviceRef = doc(db, 'devices', safeDeviceId);
+    const summaryRef = doc(db, 'review_stats', 'summary');
+    const safeVersion = APP_VERSION_PATTERN.test(rev.appVersion)
+      ? rev.appVersion
+      : 'v1.0.30';
+    const safeName = rev.reviewerName.trim().slice(0, 50);
+    const safeComment = rev.comment.trim().slice(0, 500);
+    if (safeName.length < 2 || safeComment.length < 5) continue;
+
+    const rating = Math.min(5, Math.max(1, Math.round(rev.rating)));
+    const todayKey = new Date().toISOString().slice(0, 10);
+
+    const inserted = await runTransaction(db, async (tx) => {
+      const [existingRev, deviceSnap, summarySnap] = await Promise.all([
+        tx.get(reviewRef),
+        tx.get(deviceRef),
+        tx.get(summaryRef),
+      ]);
+      if (existingRev.exists()) return false;
+
+      if (!deviceSnap.exists()) {
+        tx.set(deviceRef, {
+          deviceId: safeDeviceId,
+          platform: rev.platform || 'Other',
+          downloadCount: 0,
+          lastReleaseTag: 'none',
+          lastActiveDate: todayKey,
+          firstSeenAt: serverTimestamp(),
+          lastSeenAt: serverTimestamp(),
+        });
+      }
+
+      tx.set(reviewRef, {
+        reviewId: safeReviewId,
+        deviceId: safeDeviceId,
+        reviewerName: safeName,
+        rating,
+        comment: safeComment,
+        appVersion: safeVersion,
+        platform: rev.platform || 'Other',
+        helpfulCount: 0,
+        createdAt: serverTimestamp(),
+      });
+
+      if (!summarySnap.exists()) {
+        tx.set(summaryRef, {
+          totalReviews: 1,
+          ratingSum: rating,
+          star1: rating === 1 ? 1 : 0,
+          star2: rating === 2 ? 1 : 0,
+          star3: rating === 3 ? 1 : 0,
+          star4: rating === 4 ? 1 : 0,
+          star5: rating === 5 ? 1 : 0,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const sd = summarySnap.data();
+        const star1 = Number(sd?.star1 ?? 0) + (rating === 1 ? 1 : 0);
+        const star2 = Number(sd?.star2 ?? 0) + (rating === 2 ? 1 : 0);
+        const star3 = Number(sd?.star3 ?? 0) + (rating === 3 ? 1 : 0);
+        const star4 = Number(sd?.star4 ?? 0) + (rating === 4 ? 1 : 0);
+        const star5 = Number(sd?.star5 ?? 0) + (rating === 5 ? 1 : 0);
+        tx.update(summaryRef, {
+          totalReviews: star1 + star2 + star3 + star4 + star5,
+          ratingSum: star1 + star2 * 2 + star3 * 3 + star4 * 4 + star5 * 5,
+          star1,
+          star2,
+          star3,
+          star4,
+          star5,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return true;
+    });
+
+    if (inserted) migratedReviews += 1;
+  }
+
+  markLegacyMigrationDone();
+  return {
+    totalDownloads: mergedDownloads,
+    uniqueDevices: mergedDevices,
+    mergedDaily,
+    mergedReleases,
+    migratedReviews,
+  };
+}
+
 function normalizePortalConfig(
   data: Partial<PortalConfigData> | undefined
 ): PortalConfigData {
@@ -729,8 +1105,6 @@ function normalizePortalConfig(
     updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : '',
   };
 }
-
-const PORTAL_CONFIG_CACHE_TTL_MS = 30 * 60 * 1000;
 
 function writeCachedPortalConfig(config: PortalConfigData): void {
   try {
@@ -778,11 +1152,12 @@ export async function fetchPortalConfig(): Promise<PortalConfigData> {
       if (ct.includes('application/json')) {
         const json = (await res.json()) as {
           ok?: boolean;
+          hydrated?: boolean;
           config?: Partial<PortalConfigData>;
         };
         if (json?.ok && json.config) {
           apiConfig = normalizePortalConfig(json.config);
-          if (apiConfig.updatedAtMs > 0) {
+          if (json.hydrated || apiConfig.updatedAtMs > 0) {
             writeCachedPortalConfig(apiConfig);
             return apiConfig;
           }
@@ -790,17 +1165,18 @@ export async function fetchPortalConfig(): Promise<PortalConfigData> {
       }
     }
   } catch {
-    // Fall back to Firestore or cached config
+    // Fall back to cache or Firestore
   }
 
   const cachedMeta = getCachedPortalConfigMeta();
-  if (cachedMeta.isFresh && cachedMeta.config.updatedAtMs > 0) {
+  if (cachedMeta.isFresh) {
     return cachedMeta.config;
   }
 
   if (!isProjectQuotaBlocked()) {
     try {
       const snap = await getDoc(doc(db, 'portal_config', 'settings'));
+      clearProjectQuotaBlocked();
       if (snap.exists()) {
         const d = snap.data();
         const ts = d.updatedAt as Timestamp | undefined;
@@ -819,6 +1195,8 @@ export async function fetchPortalConfig(): Promise<PortalConfigData> {
         writeCachedPortalConfig(fromDb);
         return fromDb;
       }
+      writeCachedPortalConfig(DEFAULT_PORTAL_CONFIG);
+      return DEFAULT_PORTAL_CONFIG;
     } catch (err) {
       if (isQuotaExceededError(err)) {
         markProjectQuotaBlocked();
@@ -826,9 +1204,6 @@ export async function fetchPortalConfig(): Promise<PortalConfigData> {
     }
   }
 
-  if (cachedMeta.config.updatedAtMs > 0) {
-    return cachedMeta.config;
-  }
   return apiConfig ?? cachedMeta.config;
 }
 
@@ -850,6 +1225,7 @@ async function savePortalConfigToFirestore(
       updatedAt: serverTimestamp(),
       updatedBy: user.uid,
     });
+    clearProjectQuotaBlocked();
     return normalizePortalConfig({
       ...payload,
       updatedAtMs: Date.now(),
@@ -924,7 +1300,6 @@ export async function savePortalConfig(input: {
       const saved = normalizePortalConfig(payload.config);
       writeCachedPortalConfig(saved);
 
-      // Best-effort Firestore mirror for cross-deployment sync
       if (!isProjectQuotaBlocked()) {
         void savePortalConfigToFirestore(user, requestBody).catch(() => {});
       }
@@ -945,7 +1320,6 @@ export async function savePortalConfig(input: {
       }
     } else {
       apiFailureDetail = `API HTTP ${res.status || 'non-JSON'}`;
-      // Static host (e.g. GitHub Pages) or proxy returned HTML 404/405
       shouldFallbackToFirestore = true;
     }
   } catch (fetchErr) {

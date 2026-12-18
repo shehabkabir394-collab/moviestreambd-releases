@@ -41,18 +41,22 @@ import {
   fetchPortalConfig,
   fetchRecentDevices,
   fetchReleaseStatsForAdmin,
+  isLegacyMigrationMarkedDone,
   isOwnerAdminUser,
+  migrateLegacyDataToPrimary,
   OWNER_ADMIN_EMAILS,
   recalculateReviewSummary,
   savePortalConfig,
   signInAdminWithGoogle,
   signOutAdmin,
+  subscribeToAdminLiveDocs,
   updateAnalyticsOverview,
   updateDailyStatsEntry,
   updateReleaseStatCount,
   type AdminCheckResult,
   type BannerTone,
   type DeviceSessionRecord,
+  type LegacyMigrationResult,
   type PlatformBreakdownItem,
   type PortalConfigData,
 } from '../lib/admin';
@@ -150,13 +154,21 @@ export function AdminPanel({
   const [authBusy, setAuthBusy] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [dataSource, setDataSource] = useState<'primary' | 'legacy'>('legacy');
   const [loadingData, setLoadingData] = useState<boolean>(false);
   const [panelError, setPanelError] = useState<string | null>(null);
   const [quotaReachedNotice, setQuotaReachedNotice] = useState<boolean>(() =>
     isProjectQuotaBlocked()
   );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [migratingLegacy, setMigratingLegacy] = useState<boolean>(false);
+  const [legacyMigrated, setLegacyMigrated] = useState<boolean>(() =>
+    isLegacyMigrationMarkedDone()
+  );
+  const [liveReviewSummary, setLiveReviewSummary] =
+    useState<ReviewSummaryData>(reviewSummary);
+  const reviewsLoadedRef = useRef<boolean>(false);
+  const activeTabRef = useRef<AdminTab>(activeTab);
+  activeTabRef.current = activeTab;
 
   // Analytics state
   const [overview, setOverview] = useState<AnalyticsOverviewData>(
@@ -299,6 +311,10 @@ export function AdminPanel({
     setTvApkOverrideUrl(portalConfig.tvApkOverrideUrl);
   }, [portalConfig]);
 
+  useEffect(() => {
+    setLiveReviewSummary(reviewSummary);
+  }, [reviewSummary]);
+
   const mobileReleasesRef = useRef(mobileReleases);
   mobileReleasesRef.current = mobileReleases;
   const tvReleasesRef = useRef(tvReleases);
@@ -307,7 +323,7 @@ export function AdminPanel({
   onPortalConfigSavedRef.current = onPortalConfigSaved;
 
   const loadAllAdminData = useCallback(
-    async (targetSource: 'primary' | 'legacy' = dataSource) => {
+    async (force = false) => {
       if (!adminStatus?.isAdmin) return;
       setLoadingData(true);
       setPanelError(null);
@@ -381,6 +397,9 @@ export function AdminPanel({
           }
         };
 
+        const shouldRefreshReviews =
+          activeTabRef.current === 'reviews' || reviewsLoadedRef.current;
+
         const [
           overviewRes,
           dailyRes,
@@ -388,21 +407,23 @@ export function AdminPanel({
           devicesRes,
           eventsRes,
           releaseRes,
-          reviewsRes,
           configRes,
           activityRes,
           ghTotalRes,
+          reviewsRes,
         ] = await Promise.allSettled([
-          fetchOverviewForAdmin(targetSource),
-          fetchDailyStatsHistory(14, targetSource),
-          fetchPlatformBreakdown(targetSource),
-          fetchRecentDevices(40, targetSource),
-          fetchAdminDownloadEvents(20, targetSource),
-          fetchReleaseStatsForAdmin(targetSource),
-          fetchAdminReviews(30),
+          fetchOverviewForAdmin(force),
+          fetchDailyStatsHistory(14, force),
+          fetchPlatformBreakdown(force),
+          fetchRecentDevices(15, force),
+          fetchAdminDownloadEvents(20, force),
+          fetchReleaseStatsForAdmin(force),
           fetchPortalConfig(),
-          fetchActivityCounts(),
+          fetchActivityCounts(force),
           fetchGithubTotalDownloads(),
+          shouldRefreshReviews
+            ? fetchAdminReviews(20, force)
+            : Promise.resolve<AppReviewRecord[] | null>(null),
         ]);
 
         const warnings: string[] = [];
@@ -469,9 +490,10 @@ export function AdminPanel({
           quotaHit = true;
         }
 
-        if (reviewsRes.status === 'fulfilled') {
+        if (reviewsRes.status === 'fulfilled' && reviewsRes.value !== null) {
           setAdminReviews(reviewsRes.value);
-        } else {
+          reviewsLoadedRef.current = true;
+        } else if (reviewsRes.status === 'rejected') {
           if (isQuotaExceededError(reviewsRes.reason)) quotaHit = true;
           warnings.push(`Reviews: ${parseErrorMessage(reviewsRes.reason)}`);
         }
@@ -499,14 +521,76 @@ export function AdminPanel({
         setLoadingData(false);
       }
     },
-    [adminStatus?.isAdmin, dataSource, editDateKey]
+    [adminStatus?.isAdmin, editDateKey]
   );
 
   useEffect(() => {
     if (adminStatus?.isAdmin) {
-      void loadAllAdminData(dataSource);
+      void loadAllAdminData(false);
     }
-  }, [adminStatus?.isAdmin, dataSource, loadAllAdminData]);
+  }, [adminStatus?.isAdmin, loadAllAdminData]);
+
+  // Real-time single-doc listeners for instant Admin dashboard updates (4 docs total)
+  useEffect(() => {
+    if (!authReady || !adminStatus?.isAdmin) return;
+    const todayKey = getTodayDateKey();
+    const unsub = subscribeToAdminLiveDocs(todayKey, {
+      onOverview: (next) => {
+        setOverview(next);
+        setEditTotalDownloads(String(next.totalDownloads));
+        setEditUniqueDevices(String(next.uniqueDevices));
+        setQuotaReachedNotice(false);
+      },
+      onTodayStats: (todayEntry) => {
+        setDailyHistory((prev) => {
+          const idx = prev.findIndex((d) => d.dateKey === todayEntry.dateKey);
+          const next =
+            idx >= 0
+              ? prev.map((d, i) => (i === idx ? todayEntry : d))
+              : [...prev, todayEntry].sort((a, b) =>
+                  a.dateKey.localeCompare(b.dateKey)
+                );
+          saveCachedAnalyticsSnapshot({ dailyHistory: next });
+          return next;
+        });
+      },
+      onReviewSummary: (summary) => {
+        setLiveReviewSummary(summary);
+      },
+      onPortalConfig: (cfg) => {
+        onPortalConfigSavedRef.current(cfg);
+      },
+      onQuotaError: () => {
+        setQuotaReachedNotice(true);
+      },
+    });
+    return () => {
+      unsub();
+    };
+  }, [authReady, adminStatus?.isAdmin]);
+
+  // Lazy-load review list only when the Reviews tab is opened
+  useEffect(() => {
+    if (!adminStatus?.isAdmin || activeTab !== 'reviews') return;
+    if (reviewsLoadedRef.current) return;
+    let cancelled = false;
+    void fetchAdminReviews(20, false)
+      .then((items) => {
+        if (!cancelled) {
+          setAdminReviews(items);
+          reviewsLoadedRef.current = true;
+        }
+      })
+      .catch((err) => {
+        if (!cancelled && isQuotaExceededError(err)) {
+          markProjectQuotaBlocked();
+          setQuotaReachedNotice(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [adminStatus?.isAdmin, activeTab]);
 
   // Update daily counter inputs when selected date changes
   useEffect(() => {
@@ -582,20 +666,13 @@ export function AdminPanel({
       setOverview(savedOverview);
       setEditTotalDownloads(String(safeDownloads));
       setEditUniqueDevices(String(safeDevices));
-      setDataSource('primary');
       saveCachedAnalyticsSnapshot({
         overview: savedOverview,
         source: 'primary',
       });
       showToast(
-        `Saved Primary DB Total Downloads (${safeDownloads.toLocaleString()}).`
+        `Saved Unified DB Total Downloads (${safeDownloads.toLocaleString()}).`
       );
-      if (!isProjectQuotaBlocked()) {
-        void Promise.allSettled([
-          loadAllAdminData('primary'),
-          onRefreshPublicAnalytics(),
-        ]);
-      }
     } catch (err) {
       if (isQuotaExceededError(err)) {
         markProjectQuotaBlocked();
@@ -624,17 +701,28 @@ export function AdminPanel({
     setSavingDaily(true);
     setPanelError(null);
     try {
-      await updateDailyStatsEntry(
-        editDateKey,
-        Number(editDailyDownloads),
-        Number(editDailyNewDevices),
-        Number(editDailyActiveDevices)
-      );
+      const dl = Math.max(0, Math.round(Number(editDailyDownloads) || 0));
+      const nd = Math.max(0, Math.round(Number(editDailyNewDevices) || 0));
+      const ad = Math.max(0, Math.round(Number(editDailyActiveDevices) || 0));
+      await updateDailyStatsEntry(editDateKey, dl, nd, ad);
+      const entry: DailyStatsData = {
+        dateKey: editDateKey,
+        downloads: dl,
+        newDevices: nd,
+        activeDevices: ad,
+      };
+      setDailyHistory((prev) => {
+        const idx = prev.findIndex((d) => d.dateKey === editDateKey);
+        const next =
+          idx >= 0
+            ? prev.map((d, i) => (i === idx ? entry : d))
+            : [...prev, entry].sort((a, b) =>
+                a.dateKey.localeCompare(b.dateKey)
+              );
+        saveCachedAnalyticsSnapshot({ dailyHistory: next });
+        return next;
+      });
       showToast(`Daily stats saved for ${editDateKey}.`);
-      await Promise.all([
-        loadAllAdminData('primary'),
-        onRefreshPublicAnalytics(),
-      ]);
     } catch (err) {
       setPanelError(parseErrorMessage(err));
     } finally {
@@ -646,17 +734,45 @@ export function AdminPanel({
     setSavingReleaseTag(tag);
     setPanelError(null);
     try {
-      const nextCount = Number(releaseEdits[tag] ?? 0);
+      const nextCount = Math.max(0, Math.round(Number(releaseEdits[tag] ?? 0)));
       await updateReleaseStatCount(tag, nextCount);
+      setReleaseStatsMap((prev) => {
+        const next = { ...prev, [tag]: nextCount };
+        saveCachedAnalyticsSnapshot({ releaseStatsMap: next });
+        return next;
+      });
       showToast(`Updated ${tag} portal download count to ${nextCount}.`);
-      await Promise.all([
-        loadAllAdminData('primary'),
-        onRefreshPublicAnalytics(),
-      ]);
     } catch (err) {
       setPanelError(parseErrorMessage(err));
     } finally {
       setSavingReleaseTag(null);
+    }
+  };
+
+  const handleMergeLegacyData = async () => {
+    setMigratingLegacy(true);
+    setPanelError(null);
+    try {
+      const result: LegacyMigrationResult =
+        await migrateLegacyDataToPrimary(githubTotalDownloads);
+      setLegacyMigrated(true);
+      reviewsLoadedRef.current = false;
+      setOverview({
+        totalDownloads: result.totalDownloads,
+        uniqueDevices: result.uniqueDevices,
+      });
+      setEditTotalDownloads(String(result.totalDownloads));
+      setEditUniqueDevices(String(result.uniqueDevices));
+      showToast(
+        `Merged into Unified DB: ${result.totalDownloads.toLocaleString()} downloads, ${result.mergedDaily} daily logs, ${result.mergedReleases} release stats, ${result.migratedReviews} reviews.`
+      );
+      void loadAllAdminData(true);
+      void onRefreshPublicReviews();
+      void onRefreshPublicAnalytics();
+    } catch (err) {
+      setPanelError(parseErrorMessage(err));
+    } finally {
+      setMigratingLegacy(false);
     }
   };
 
@@ -717,14 +833,14 @@ export function AdminPanel({
   const handleExportReport = () => {
     const payload = {
       exportedAt: new Date().toISOString(),
-      source: dataSource,
+      source: 'unified-primary',
       overview,
       activity: adminActivity,
       platformBreakdown,
       dailyHistory,
       releaseStatsMap,
       recentEvents: events,
-      reviewSummary,
+      reviewSummary: liveReviewSummary,
       reviewsCount: adminReviews.length,
       portalConfig,
     };
@@ -830,8 +946,8 @@ export function AdminPanel({
   }, [dailyHistory]);
 
   const avgRating =
-    reviewSummary.totalReviews > 0
-      ? (reviewSummary.ratingSum / reviewSummary.totalReviews).toFixed(1)
+    liveReviewSummary.totalReviews > 0
+      ? (liveReviewSummary.ratingSum / liveReviewSummary.totalReviews).toFixed(1)
       : '0.0';
 
   const allEditableReleases = useMemo(() => {
@@ -1066,41 +1182,15 @@ export function AdminPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Database Source Toggle */}
-            <div
-              role="group"
-              aria-label="Select analytics database"
-              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#09090B] p-1"
-            >
-              <button
-                type="button"
-                onClick={() => setDataSource('primary')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                  dataSource === 'primary'
-                    ? 'bg-[#E50914] text-white'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                <Database className="h-3 w-3" aria-hidden="true" />
-                <span>Primary DB</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDataSource('legacy')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                  dataSource === 'legacy'
-                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/30'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                <Database className="h-3 w-3" aria-hidden="true" />
-                <span>Legacy DB</span>
-              </button>
-            </div>
+            {/* Unified Real-Time DB Status */}
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-300">
+              <Database className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Unified Live DB</span>
+            </span>
 
             <button
               type="button"
-              onClick={() => void loadAllAdminData(dataSource)}
+              onClick={() => void loadAllAdminData(true)}
               disabled={loadingData}
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-zinc-200 hover:border-white/30 hover:text-white disabled:opacity-50"
             >
@@ -1145,7 +1235,7 @@ export function AdminPanel({
               { id: 'portal', label: 'Portal & Releases', icon: Globe },
               {
                 id: 'reviews',
-                label: `Reviews (${adminReviews.length})`,
+                label: `Reviews (${liveReviewSummary.totalReviews || adminReviews.length})`,
                 icon: MessageSquare,
               },
               { id: 'access', label: 'Admin Access', icon: KeyRound },
@@ -1223,11 +1313,11 @@ export function AdminPanel({
                 sub:
                   overview.totalDownloads > 0
                     ? githubTotalDownloads !== null
-                      ? `${dataSource === 'primary' ? 'Primary' : 'Legacy'} DB · GitHub: ${githubTotalDownloads.toLocaleString()}`
-                      : `${dataSource === 'primary' ? 'Primary' : 'Legacy'} DB`
+                      ? `Unified Live DB · GitHub: ${githubTotalDownloads.toLocaleString()}`
+                      : 'Unified Live DB'
                     : githubTotalDownloads !== null
                       ? `GitHub Live (${quotaReachedNotice ? 'DB quota reached' : 'DB empty'})`
-                      : `${dataSource === 'primary' ? 'Primary' : 'Legacy'} DB`,
+                      : 'Unified Live DB',
                 color: 'text-[#22D3EE]',
               },
               {
@@ -1257,7 +1347,7 @@ export function AdminPanel({
               {
                 label: 'Community Rating',
                 value: `${avgRating} ★`,
-                sub: `${reviewSummary.totalReviews} reviews`,
+                sub: `${liveReviewSummary.totalReviews} reviews`,
                 color: 'text-amber-300',
               },
             ].map((kpi) => (
@@ -1341,8 +1431,7 @@ export function AdminPanel({
 
             {visibleChartDays.length === 0 ? (
               <p className="py-10 text-center text-xs text-zinc-400">
-                No daily stats recorded in{' '}
-                {dataSource === 'primary' ? 'Primary DB' : 'Legacy DB'} yet.
+                No daily stats recorded in the Unified DB yet.
               </p>
             ) : (
               <div className="space-y-3">
@@ -1710,6 +1799,21 @@ export function AdminPanel({
                       : `Use GitHub Total (${githubTotalDownloads.toLocaleString()})`}
                   </button>
                 ) : null}
+                <button
+                  type="button"
+                  disabled={migratingLegacy}
+                  onClick={() => void handleMergeLegacyData()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-60"
+                >
+                  <Database className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {migratingLegacy
+                      ? 'Merging Legacy...'
+                      : legacyMigrated
+                        ? 'Re-check & Merge Legacy Data'
+                        : 'Merge Legacy Data (One-Time)'}
+                  </span>
+                </button>
               </div>
             </form>
 
@@ -2149,7 +2253,7 @@ export function AdminPanel({
                 Review Moderation ({filteredReviews.length})
               </h2>
               <p className="text-xs text-zinc-400">
-                Average: {avgRating} ★ across {reviewSummary.totalReviews}{' '}
+                Average: {avgRating} ★ across {liveReviewSummary.totalReviews}{' '}
                 reviews · Deleting a review updates the aggregate rating summary
                 atomically.
               </p>
@@ -2258,11 +2362,6 @@ export function AdminPanel({
                           <span className="text-xs text-zinc-500">
                             {review.platform} · {formatDateTime(review.createdAtMs)}
                           </span>
-                          {review.sourceDb === 'legacy' ? (
-                            <span className="rounded border border-cyan-400/30 bg-cyan-400/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200">
-                              Legacy
-                            </span>
-                          ) : null}
                         </div>
                         <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
                           {review.comment}
@@ -2273,11 +2372,7 @@ export function AdminPanel({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        {review.sourceDb === 'legacy' ? (
-                          <span className="rounded-lg border border-white/10 bg-[#09090B] px-2.5 py-1.5 text-[11px] text-zinc-400">
-                            Legacy Archive
-                          </span>
-                        ) : isConfirming ? (
+                        {isConfirming ? (
                           <>
                             <button
                               type="button"
