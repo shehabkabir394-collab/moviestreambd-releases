@@ -62,6 +62,8 @@ import {
   getTodayDateKey,
   isProjectQuotaBlocked,
   isQuotaExceededError,
+  markProjectQuotaBlocked,
+  saveCachedAnalyticsSnapshot,
   type ActivityCountsData,
   type AnalyticsOverviewData,
   type DailyStatsData,
@@ -312,34 +314,71 @@ export function AdminPanel({
 
       try {
         const fetchGithubTotalDownloads = async (): Promise<number | null> => {
-          const res = await fetch(
-            `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=100`,
-            {
+          try {
+            const apiStatsRes = await fetch('./api/github-stats', {
               cache: 'no-store',
-              headers: { Accept: 'application/vnd.github+json' },
-            }
-          );
-          if (!res.ok) return null;
-          const items = (await res.json()) as Array<{
-            draft?: boolean;
-            assets?: Array<{ name?: string; download_count?: number }>;
-          }>;
-          if (!Array.isArray(items)) return null;
-          let sum = 0;
-          for (const rel of items) {
-            if (rel.draft) continue;
-            for (const asset of rel.assets ?? []) {
-              if (asset.name?.toLowerCase().endsWith('.apk')) {
-                sum += Number(asset.download_count ?? 0);
+              headers: { Accept: 'application/json' },
+            });
+            if (apiStatsRes.ok) {
+              const ct = apiStatsRes.headers.get('content-type') || '';
+              if (ct.includes('application/json')) {
+                const payload = (await apiStatsRes.json()) as {
+                  ok?: boolean;
+                  githubTotalDownloads?: number | null;
+                };
+                if (
+                  payload?.ok &&
+                  typeof payload.githubTotalDownloads === 'number' &&
+                  Number.isFinite(payload.githubTotalDownloads)
+                ) {
+                  try {
+                    localStorage.setItem(
+                      'msbd_gh_total_dl_v1',
+                      String(payload.githubTotalDownloads)
+                    );
+                  } catch {
+                    // Ignore storage failures
+                  }
+                  return payload.githubTotalDownloads;
+                }
               }
             }
-          }
-          try {
-            localStorage.setItem('msbd_gh_total_dl_v1', String(sum));
           } catch {
-            // Ignore storage failures
+            // Fall back to direct GitHub API
           }
-          return sum;
+
+          try {
+            const res = await fetch(
+              `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=100`,
+              {
+                cache: 'no-store',
+                headers: { Accept: 'application/vnd.github+json' },
+              }
+            );
+            if (!res.ok) return null;
+            const items = (await res.json()) as Array<{
+              draft?: boolean;
+              assets?: Array<{ name?: string; download_count?: number }>;
+            }>;
+            if (!Array.isArray(items)) return null;
+            let sum = 0;
+            for (const rel of items) {
+              if (rel.draft) continue;
+              for (const asset of rel.assets ?? []) {
+                if (asset.name?.toLowerCase().endsWith('.apk')) {
+                  sum += Number(asset.download_count ?? 0);
+                }
+              }
+            }
+            try {
+              localStorage.setItem('msbd_gh_total_dl_v1', String(sum));
+            } catch {
+              // Ignore storage failures
+            }
+            return sum;
+          } catch {
+            return null;
+          }
         };
 
         const [
@@ -526,25 +565,58 @@ export function AdminPanel({
     }
   };
 
-  const handleSaveOverview = async (e: FormEvent) => {
-    e.preventDefault();
+  const saveOverviewValues = async (
+    nextDownloads: number,
+    nextUniqueDevices: number
+  ) => {
+    const safeDownloads = Math.max(0, Math.round(Number(nextDownloads) || 0));
+    const safeDevices = Math.max(0, Math.round(Number(nextUniqueDevices) || 0));
     setSavingOverview(true);
     setPanelError(null);
     try {
-      await updateAnalyticsOverview(
-        Number(editTotalDownloads),
-        Number(editUniqueDevices)
+      await updateAnalyticsOverview(safeDownloads, safeDevices);
+      const savedOverview: AnalyticsOverviewData = {
+        totalDownloads: safeDownloads,
+        uniqueDevices: safeDevices,
+      };
+      setOverview(savedOverview);
+      setEditTotalDownloads(String(safeDownloads));
+      setEditUniqueDevices(String(safeDevices));
+      setDataSource('primary');
+      saveCachedAnalyticsSnapshot({
+        overview: savedOverview,
+        source: 'primary',
+      });
+      showToast(
+        `Saved Primary DB Total Downloads (${safeDownloads.toLocaleString()}).`
       );
-      showToast('Global overview counters updated.');
-      await Promise.all([
-        loadAllAdminData('primary'),
-        onRefreshPublicAnalytics(),
-      ]);
+      if (!isProjectQuotaBlocked()) {
+        void Promise.allSettled([
+          loadAllAdminData('primary'),
+          onRefreshPublicAnalytics(),
+        ]);
+      }
     } catch (err) {
-      setPanelError(parseErrorMessage(err));
+      if (isQuotaExceededError(err)) {
+        markProjectQuotaBlocked();
+        setQuotaReachedNotice(true);
+        setPanelError(
+          'Firestore daily free-tier quota is currently exceeded for project nomadic-house-gc43l. Wait until midnight Pacific for quota reset (or upgrade billing) to save to the database.'
+        );
+      } else {
+        setPanelError(parseErrorMessage(err));
+      }
     } finally {
       setSavingOverview(false);
     }
+  };
+
+  const handleSaveOverview = async (e: FormEvent) => {
+    e.preventDefault();
+    await saveOverviewValues(
+      Number(editTotalDownloads),
+      Number(editUniqueDevices)
+    );
   };
 
   const handleSaveDaily = async (e: FormEvent) => {
@@ -1142,11 +1214,20 @@ export function AdminPanel({
             {[
               {
                 label: 'Total Downloads',
-                value: overview.totalDownloads.toLocaleString(),
+                value:
+                  overview.totalDownloads > 0
+                    ? overview.totalDownloads.toLocaleString()
+                    : githubTotalDownloads !== null
+                      ? githubTotalDownloads.toLocaleString()
+                      : '0',
                 sub:
-                  githubTotalDownloads !== null
-                    ? `${dataSource === 'primary' ? 'Primary' : 'Legacy'} DB · GitHub: ${githubTotalDownloads.toLocaleString()}`
-                    : `${dataSource === 'primary' ? 'Primary' : 'Legacy'} DB`,
+                  overview.totalDownloads > 0
+                    ? githubTotalDownloads !== null
+                      ? `${dataSource === 'primary' ? 'Primary' : 'Legacy'} DB · GitHub: ${githubTotalDownloads.toLocaleString()}`
+                      : `${dataSource === 'primary' ? 'Primary' : 'Legacy'} DB`
+                    : githubTotalDownloads !== null
+                      ? `GitHub Live (${quotaReachedNotice ? 'DB quota reached' : 'DB empty'})`
+                      : `${dataSource === 'primary' ? 'Primary' : 'Legacy'} DB`,
                 color: 'text-[#22D3EE]',
               },
               {
@@ -1614,12 +1695,19 @@ export function AdminPanel({
                 {githubTotalDownloads !== null ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      setEditTotalDownloads(String(githubTotalDownloads))
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3.5 py-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
+                    disabled={savingOverview}
+                    onClick={() => {
+                      setEditTotalDownloads(String(githubTotalDownloads));
+                      void saveOverviewValues(
+                        githubTotalDownloads,
+                        Number(editUniqueDevices) || 0
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3.5 py-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-60"
                   >
-                    Use GitHub Total ({githubTotalDownloads.toLocaleString()})
+                    {savingOverview
+                      ? 'Syncing...'
+                      : `Use GitHub Total (${githubTotalDownloads.toLocaleString()})`}
                   </button>
                 ) : null}
               </div>

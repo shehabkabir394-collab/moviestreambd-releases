@@ -51,7 +51,7 @@ export type TvReleaseSource =
   | 'universal-fallback';
 
 const GITHUB_REPO = 'shehabkabir394-collab/moviestreambd-releases';
-const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=12`;
+const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=100`;
 const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 const GITHUB_RELEASES_ATOM = `https://github.com/${GITHUB_REPO}/releases.atom`;
 const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
@@ -60,9 +60,24 @@ const LATEST_DIRECT_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest
 const CACHE_TTL_MS = 15 * 1000;
 let cachedReleases: ServerAppRelease[] | null = null;
 let cachedTvReleases: ServerAppRelease[] | null = null;
+let cachedGithubTotalDownloads: number | null = null;
 let cachedAt = 0;
 let cachedSource = 'none';
 let cachedTvSource: TvReleaseSource = 'universal-fallback';
+
+function sumGithubApkDownloads(data: GitHubReleaseResponse[]): number {
+  let sum = 0;
+  for (const item of data) {
+    if (item.draft) continue;
+    const assets = Array.isArray(item.assets) ? item.assets : [];
+    for (const asset of assets) {
+      if (asset.name?.toLowerCase().endsWith('.apk')) {
+        sum += Number(asset.download_count ?? 0);
+      }
+    }
+  }
+  return sum;
+}
 
 function loadDotEnvFiles(): void {
   for (const filename of ['.env', '.env.local']) {
@@ -485,6 +500,7 @@ async function buildTvReleases(
 async function fetchLatestReleases(force = false): Promise<{
   releases: ServerAppRelease[];
   tvReleases: ServerAppRelease[];
+  githubTotalDownloads: number | null;
   source: string;
   tvSource: TvReleaseSource;
 }> {
@@ -498,6 +514,7 @@ async function fetchLatestReleases(force = false): Promise<{
     return {
       releases: cachedReleases,
       tvReleases: cachedTvReleases,
+      githubTotalDownloads: cachedGithubTotalDownloads,
       source: 'cache',
       tvSource: cachedTvSource,
     };
@@ -543,6 +560,7 @@ async function fetchLatestReleases(force = false): Promise<{
           }
         }
         if (json.length > 0) {
+          const githubTotalDownloads = sumGithubApkDownloads(json);
           const phoneReleases = mapGitHubPhoneReleases(json);
           const mainRepoTvReleases = mapMainRepoTvReleases(json);
           if (phoneReleases.length > 0) {
@@ -553,12 +571,14 @@ async function fetchLatestReleases(force = false): Promise<{
             );
             cachedReleases = phoneReleases;
             cachedTvReleases = tvReleases;
+            cachedGithubTotalDownloads = githubTotalDownloads;
             cachedAt = now;
             cachedSource = 'github-api';
             cachedTvSource = tvSource;
             return {
               releases: phoneReleases,
               tvReleases,
+              githubTotalDownloads,
               source: 'github-api',
               tvSource,
             };
@@ -595,6 +615,7 @@ async function fetchLatestReleases(force = false): Promise<{
         return {
           releases: parsed,
           tvReleases,
+          githubTotalDownloads: cachedGithubTotalDownloads,
           source: 'github-atom',
           tvSource,
         };
@@ -608,6 +629,7 @@ async function fetchLatestReleases(force = false): Promise<{
     return {
       releases: cachedReleases,
       tvReleases: cachedTvReleases,
+      githubTotalDownloads: cachedGithubTotalDownloads,
       source: `${cachedSource}-stale`,
       tvSource: cachedTvSource,
     };
@@ -710,12 +732,12 @@ function getFirebaseProjectConfig(): { projectId: string; firestoreDatabaseId: s
       firestoreDatabaseId?: string;
     };
     firebaseConfigCache = {
-      projectId: parsed.projectId || 'isometric-discovery-kkpm1',
+      projectId: parsed.projectId || 'nomadic-house-gc43l',
       firestoreDatabaseId: parsed.firestoreDatabaseId || '(default)',
     };
   } catch {
     firebaseConfigCache = {
-      projectId: 'isometric-discovery-kkpm1',
+      projectId: 'nomadic-house-gc43l',
       firestoreDatabaseId: '(default)',
     };
   }
@@ -887,7 +909,7 @@ async function startServer() {
   app.get('/api/releases', async (req, res) => {
     const force = req.query.force === '1' || req.query.force === 'true';
     try {
-      const { releases, tvReleases, source, tvSource } =
+      const { releases, tvReleases, githubTotalDownloads, source, tvSource } =
         await fetchLatestReleases(force);
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
       res.json({
@@ -895,11 +917,28 @@ async function startServer() {
         source,
         tvSource,
         fetchedAt: new Date().toISOString(),
+        githubTotalDownloads,
         releases,
         tvReleases,
       });
     } catch {
       res.status(502).json({ ok: false, error: 'Failed to sync releases' });
+    }
+  });
+
+  app.get('/api/github-stats', async (req, res) => {
+    const force = req.query.force === '1' || req.query.force === 'true';
+    try {
+      const { githubTotalDownloads, source } = await fetchLatestReleases(force);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      res.json({
+        ok: true,
+        source,
+        githubTotalDownloads,
+        fetchedAt: new Date().toISOString(),
+      });
+    } catch {
+      res.status(502).json({ ok: false, error: 'Failed to fetch GitHub stats' });
     }
   });
 
