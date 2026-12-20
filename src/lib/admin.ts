@@ -886,37 +886,94 @@ export async function recalculateReviewSummary(): Promise<void> {
 export async function migrateLegacyDataToPrimary(
   githubTotalDownloads: number | null = null
 ): Promise<LegacyMigrationResult> {
+  const getRecentDateKeys = (count = 20): string[] => {
+    const keys: string[] = [];
+    const now = new Date();
+    for (let i = 0; i < count; i += 1) {
+      const d = new Date(now);
+      d.setUTCDate(now.getUTCDate() - i);
+      keys.push(d.toISOString().slice(0, 10));
+    }
+    return keys;
+  };
+
+  const fetchLegacyDailyEntries = async (): Promise<DailyStatsData[]> => {
+    try {
+      const snap = await getDocs(
+        query(collection(analyticsDb, 'daily_stats'), orderBy('dateKey', 'desc'), limit(20))
+      );
+      return snap.docs.map((s) => {
+        const d = s.data();
+        return {
+          dateKey: String(d.dateKey ?? s.id),
+          downloads: Number(d.downloads ?? 0),
+          newDevices: Number(d.newDevices ?? 0),
+          activeDevices: Number(d.activeDevices ?? 0),
+        };
+      });
+    } catch {
+      const recentKeys = getRecentDateKeys(20);
+      const docSnaps = await Promise.all(
+        recentKeys.map((key) =>
+          getDoc(doc(analyticsDb, 'daily_stats', key)).catch(() => null)
+        )
+      );
+      const items: DailyStatsData[] = [];
+      for (const s of docSnaps) {
+        if (!s || !s.exists()) continue;
+        const d = s.data();
+        items.push({
+          dateKey: String(d.dateKey ?? s.id),
+          downloads: Number(d.downloads ?? 0),
+          newDevices: Number(d.newDevices ?? 0),
+          activeDevices: Number(d.activeDevices ?? 0),
+        });
+      }
+      return items;
+    }
+  };
+
   const [
     primaryOverviewSnap,
     legacyOverviewSnap,
     primaryDailySnap,
-    legacyDailySnap,
+    legacyDailyEntries,
     primaryReleaseSnap,
     legacyReleaseSnap,
     legacyReviews,
   ] = await Promise.all([
-    getDoc(doc(db, 'analytics', 'overview')),
-    getDoc(doc(analyticsDb, 'analytics', 'overview')),
-    getDocs(query(collection(db, 'daily_stats'), orderBy('dateKey', 'desc'), limit(20))),
-    getDocs(query(collection(analyticsDb, 'daily_stats'), orderBy('dateKey', 'desc'), limit(20))),
-    getDocs(query(collection(db, 'release_stats'), limit(20))),
-    getDocs(query(collection(analyticsDb, 'release_stats'), limit(20))),
+    getDoc(doc(db, 'analytics', 'overview')).catch((err) =>
+      handleFirestoreError(err, OperationType.GET, 'analytics/overview')
+    ),
+    getDoc(doc(analyticsDb, 'analytics', 'overview')).catch(() => null),
+    getDocs(query(collection(db, 'daily_stats'), orderBy('dateKey', 'desc'), limit(20))).catch((err) =>
+      handleFirestoreError(err, OperationType.LIST, 'daily_stats')
+    ),
+    fetchLegacyDailyEntries(),
+    getDocs(query(collection(db, 'release_stats'), limit(20))).catch((err) =>
+      handleFirestoreError(err, OperationType.LIST, 'release_stats')
+    ),
+    getDocs(query(collection(analyticsDb, 'release_stats'), limit(20))).catch(() => null),
     fetchLegacyReviewsForMigration(),
   ]);
 
   const pDl = Number(primaryOverviewSnap.data()?.totalDownloads ?? 0);
   const pDev = Number(primaryOverviewSnap.data()?.uniqueDevices ?? 0);
-  const lDl = Number(legacyOverviewSnap.data()?.totalDownloads ?? 0);
-  const lDev = Number(legacyOverviewSnap.data()?.uniqueDevices ?? 0);
+  const lDl = Number(legacyOverviewSnap?.data()?.totalDownloads ?? 0);
+  const lDev = Number(legacyOverviewSnap?.data()?.uniqueDevices ?? 0);
 
   const mergedDownloads = Math.max(pDl, lDl, githubTotalDownloads ?? 0);
   const mergedDevices = Math.max(pDev, lDev);
 
-  await setDoc(doc(db, 'analytics', 'overview'), {
-    totalDownloads: mergedDownloads,
-    uniqueDevices: mergedDevices,
-    updatedAt: serverTimestamp(),
-  });
+  try {
+    await setDoc(doc(db, 'analytics', 'overview'), {
+      totalDownloads: mergedDownloads,
+      uniqueDevices: mergedDevices,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'analytics/overview');
+  }
 
   // Merge daily_stats (take max per dateKey)
   const primaryDailyMap = new Map<string, DailyStatsData>();
@@ -932,30 +989,30 @@ export async function migrateLegacyDataToPrimary(
   });
 
   let mergedDaily = 0;
-  for (const s of legacyDailySnap.docs) {
-    const d = s.data();
-    const key = String(d.dateKey ?? s.id);
+  for (const entry of legacyDailyEntries) {
+    const key = entry.dateKey;
     if (!DATE_KEY_REGEX.test(key)) continue;
     const prev = primaryDailyMap.get(key);
-    const lDownloads = Number(d.downloads ?? 0);
-    const lNew = Number(d.newDevices ?? 0);
-    const lActive = Number(d.activeDevices ?? 0);
-    const nextDownloads = Math.max(prev?.downloads ?? 0, lDownloads);
-    const nextNew = Math.max(prev?.newDevices ?? 0, lNew);
-    const nextActive = Math.max(prev?.activeDevices ?? 0, lActive);
+    const nextDownloads = Math.max(prev?.downloads ?? 0, entry.downloads);
+    const nextNew = Math.max(prev?.newDevices ?? 0, entry.newDevices);
+    const nextActive = Math.max(prev?.activeDevices ?? 0, entry.activeDevices);
     if (
       !prev ||
       nextDownloads > prev.downloads ||
       nextNew > prev.newDevices ||
       nextActive > prev.activeDevices
     ) {
-      await setDoc(doc(db, 'daily_stats', key), {
-        dateKey: key,
-        downloads: nextDownloads,
-        newDevices: nextNew,
-        activeDevices: nextActive,
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await setDoc(doc(db, 'daily_stats', key), {
+          dateKey: key,
+          downloads: nextDownloads,
+          newDevices: nextNew,
+          activeDevices: nextActive,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `daily_stats/${key}`);
+      }
       mergedDaily += 1;
     }
   }
@@ -970,18 +1027,23 @@ export async function migrateLegacyDataToPrimary(
   });
 
   let mergedReleases = 0;
-  for (const s of legacyReleaseSnap.docs) {
+  for (const s of legacyReleaseSnap?.docs ?? []) {
     const d = s.data();
     const tag = typeof d.tag === 'string' ? d.tag.trim() : '';
     if (!APP_VERSION_PATTERN.test(tag)) continue;
     const lCount = Number(d.downloads ?? 0);
     const pCount = primaryRelMap.get(tag) ?? 0;
     if (lCount > pCount) {
-      await setDoc(doc(db, 'release_stats', sanitizeReleaseId(tag)), {
-        tag,
-        downloads: lCount,
-        lastDownloadedAt: serverTimestamp(),
-      });
+      const releaseId = sanitizeReleaseId(tag);
+      try {
+        await setDoc(doc(db, 'release_stats', releaseId), {
+          tag,
+          downloads: lCount,
+          lastDownloadedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `release_stats/${releaseId}`);
+      }
       mergedReleases += 1;
     }
   }
@@ -1007,69 +1069,74 @@ export async function migrateLegacyDataToPrimary(
     const rating = Math.min(5, Math.max(1, Math.round(rev.rating)));
     const todayKey = new Date().toISOString().slice(0, 10);
 
-    const inserted = await runTransaction(db, async (tx) => {
-      const [existingRev, deviceSnap, summarySnap] = await Promise.all([
-        tx.get(reviewRef),
-        tx.get(deviceRef),
-        tx.get(summaryRef),
-      ]);
-      if (existingRev.exists()) return false;
+    let inserted = false;
+    try {
+      inserted = await runTransaction(db, async (tx) => {
+        const [existingRev, deviceSnap, summarySnap] = await Promise.all([
+          tx.get(reviewRef),
+          tx.get(deviceRef),
+          tx.get(summaryRef),
+        ]);
+        if (existingRev.exists()) return false;
 
-      if (!deviceSnap.exists()) {
-        tx.set(deviceRef, {
+        if (!deviceSnap.exists()) {
+          tx.set(deviceRef, {
+            deviceId: safeDeviceId,
+            platform: rev.platform || 'Other',
+            downloadCount: 0,
+            lastReleaseTag: 'none',
+            lastActiveDate: todayKey,
+            firstSeenAt: serverTimestamp(),
+            lastSeenAt: serverTimestamp(),
+          });
+        }
+
+        tx.set(reviewRef, {
+          reviewId: safeReviewId,
           deviceId: safeDeviceId,
+          reviewerName: safeName,
+          rating,
+          comment: safeComment,
+          appVersion: safeVersion,
           platform: rev.platform || 'Other',
-          downloadCount: 0,
-          lastReleaseTag: 'none',
-          lastActiveDate: todayKey,
-          firstSeenAt: serverTimestamp(),
-          lastSeenAt: serverTimestamp(),
+          helpfulCount: 0,
+          createdAt: serverTimestamp(),
         });
-      }
 
-      tx.set(reviewRef, {
-        reviewId: safeReviewId,
-        deviceId: safeDeviceId,
-        reviewerName: safeName,
-        rating,
-        comment: safeComment,
-        appVersion: safeVersion,
-        platform: rev.platform || 'Other',
-        helpfulCount: 0,
-        createdAt: serverTimestamp(),
+        if (!summarySnap.exists()) {
+          tx.set(summaryRef, {
+            totalReviews: 1,
+            ratingSum: rating,
+            star1: rating === 1 ? 1 : 0,
+            star2: rating === 2 ? 1 : 0,
+            star3: rating === 3 ? 1 : 0,
+            star4: rating === 4 ? 1 : 0,
+            star5: rating === 5 ? 1 : 0,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          const sd = summarySnap.data();
+          const star1 = Number(sd?.star1 ?? 0) + (rating === 1 ? 1 : 0);
+          const star2 = Number(sd?.star2 ?? 0) + (rating === 2 ? 1 : 0);
+          const star3 = Number(sd?.star3 ?? 0) + (rating === 3 ? 1 : 0);
+          const star4 = Number(sd?.star4 ?? 0) + (rating === 4 ? 1 : 0);
+          const star5 = Number(sd?.star5 ?? 0) + (rating === 5 ? 1 : 0);
+          tx.update(summaryRef, {
+            totalReviews: star1 + star2 + star3 + star4 + star5,
+            ratingSum: star1 + star2 * 2 + star3 * 3 + star4 * 4 + star5 * 5,
+            star1,
+            star2,
+            star3,
+            star4,
+            star5,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        return true;
       });
-
-      if (!summarySnap.exists()) {
-        tx.set(summaryRef, {
-          totalReviews: 1,
-          ratingSum: rating,
-          star1: rating === 1 ? 1 : 0,
-          star2: rating === 2 ? 1 : 0,
-          star3: rating === 3 ? 1 : 0,
-          star4: rating === 4 ? 1 : 0,
-          star5: rating === 5 ? 1 : 0,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        const sd = summarySnap.data();
-        const star1 = Number(sd?.star1 ?? 0) + (rating === 1 ? 1 : 0);
-        const star2 = Number(sd?.star2 ?? 0) + (rating === 2 ? 1 : 0);
-        const star3 = Number(sd?.star3 ?? 0) + (rating === 3 ? 1 : 0);
-        const star4 = Number(sd?.star4 ?? 0) + (rating === 4 ? 1 : 0);
-        const star5 = Number(sd?.star5 ?? 0) + (rating === 5 ? 1 : 0);
-        tx.update(summaryRef, {
-          totalReviews: star1 + star2 + star3 + star4 + star5,
-          ratingSum: star1 + star2 * 2 + star3 * 3 + star4 * 4 + star5 * 5,
-          star1,
-          star2,
-          star3,
-          star4,
-          star5,
-          updatedAt: serverTimestamp(),
-        });
-      }
-      return true;
-    });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `app_reviews/${safeReviewId}`);
+    }
 
     if (inserted) migratedReviews += 1;
   }

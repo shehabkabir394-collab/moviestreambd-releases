@@ -15,7 +15,10 @@ export const db = initializeFirestore(
 );
 export const auth = getAuth(app);
 
-const analyticsApp = initializeApp(analyticsFirebaseConfig, 'analytics-legacy');
+const analyticsApp =
+  analyticsFirebaseConfig.projectId === firebaseConfig.projectId
+    ? app
+    : initializeApp(analyticsFirebaseConfig, 'analytics-legacy');
 export const analyticsDb = initializeFirestore(
   analyticsApp,
   {

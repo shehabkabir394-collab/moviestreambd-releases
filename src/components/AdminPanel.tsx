@@ -117,16 +117,24 @@ function formatDateTime(ms: number): string {
 
 function parseErrorMessage(err: unknown): string {
   if (!(err instanceof Error)) return 'Operation failed. Please try again.';
-  if (err.message.includes('Missing or insufficient permissions')) {
-    return 'Permission denied by Firestore rules. Ensure firestore.rules is published in Firebase Console and your account is a verified admin.';
-  }
   if (err.message.startsWith('{')) {
     try {
-      const parsed = JSON.parse(err.message) as { error?: string };
+      const parsed = JSON.parse(err.message) as {
+        error?: string;
+        operationType?: string;
+        path?: string | null;
+      };
+      if (parsed.error?.includes('Missing or insufficient permissions')) {
+        const target = parsed.path ? ` (${parsed.operationType || 'access'} on ${parsed.path})` : '';
+        return `Permission denied by Firestore rules${target}. Ensure firestore.rules is published in Firebase Console and your account is a verified admin.`;
+      }
       if (parsed.error) return parsed.error;
     } catch {
       // Fall through
     }
+  }
+  if (err.message.includes('Missing or insufficient permissions')) {
+    return 'Permission denied by Firestore rules. Ensure firestore.rules is published in Firebase Console and your account is a verified admin.';
   }
   return err.message;
 }
