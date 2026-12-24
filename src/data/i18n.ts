@@ -171,7 +171,7 @@ export const PORTAL_I18N: Record<PortalLang, PortalCopy> = {
     trailer_eyebrow: 'MOTION PROMO REEL',
     trailer_title: 'Experience MovieStream BD in Motion',
     trailer_sub:
-      'Auto-playing interactive showcase—switch to 9:16 Reels Theater or export a promo clip for Facebook, TikTok & Telegram.',
+      'Auto-playing interactive showcase highlighting MovieStream BD features across every screen.',
     m1_badge: 'OFFICIAL PROMO REEL',
     m1_title_pre: 'One App.',
     m1_title_acc: 'Endless HD Cinema.',
@@ -317,7 +317,7 @@ export const PORTAL_I18N: Record<PortalLang, PortalCopy> = {
     trailer_eyebrow: 'মোশন প্রোমো রিল',
     trailer_title: 'মোশনে দেখুন MovieStream BD',
     trailer_sub:
-      'অটো-প্লেয়িং প্রোমো শোকেস—9:16 রিলস থিয়েটারে চালান অথবা Facebook, TikTok ও Telegram-এর জন্য ভিডিও সেভ করুন।',
+      'প্রতিটি স্ক্রিনে MovieStream BD-এর ফিচারগুলোর অটো-প্লেয়িং শোকেস।',
     m1_badge: 'অফিশিয়াল প্রোমো রিল',
     m1_title_pre: 'একটি অ্যাপ।',
     m1_title_acc: 'অফুরন্ত HD সিনেমা।',

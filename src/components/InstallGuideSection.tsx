@@ -33,15 +33,15 @@ export function InstallGuideSection({
   }, [edition]);
 
   const renderCommand = (cmd: string) => (
-    <div className="mt-2 flex items-center justify-between gap-2 rounded-[10px] border border-white/[0.1] bg-[#060608] px-3 py-2">
-      <code className="overflow-x-auto font-mono text-[0.76rem] text-zinc-200 whitespace-nowrap">
+    <div className="mt-2 flex flex-col gap-2 rounded-[10px] border border-white/[0.1] bg-[#060608] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <code className="min-w-0 break-all font-mono text-[0.75rem] leading-relaxed text-zinc-200 sm:break-normal sm:whitespace-pre-wrap">
         {cmd}
       </code>
       {onCopyCommand ? (
         <button
           type="button"
           onClick={() => onCopyCommand(cmd)}
-          className="inline-flex shrink-0 items-center gap-1 rounded-[7px] border border-white/[0.12] bg-[#181a22] px-2 py-1 text-[0.7rem] font-bold text-zinc-300 transition-colors hover:border-white/25 hover:text-white"
+          className="inline-flex shrink-0 self-start items-center gap-1 rounded-[7px] border border-white/[0.12] bg-[#181a22] px-2.5 py-1.5 text-[0.72rem] font-bold text-zinc-300 transition-colors hover:border-white/25 hover:text-white sm:self-center"
         >
           <Copy className="h-3 w-3" aria-hidden="true" />
           <span>{t.copy_cmd}</span>
@@ -147,36 +147,54 @@ export function InstallGuideSection({
       ? [
           <>
             Ubuntu, Debian, Mint বা Pop!_OS-এর জন্য{' '}
-            <strong>MovieStreamBD-Linux.deb</strong> ডাউনলোড করে নিচের কমান্ডটি চালান:
-            {renderCommand('sudo apt install ./MovieStreamBD-Linux.deb')}
+            <strong>MovieStreamBD-Linux.deb</strong> ডাউনলোড করে নিচের কমান্ডটি যেকোনো টার্মিনালে চালান (ফাইলটি{' '}
+            <strong>Downloads</strong> ফোল্ডারে না থাকলে আগে সেখানে <code>cd</code> করুন):
+            {renderCommand('sudo apt install ~/Downloads/MovieStreamBD-Linux.deb')}
+            <span className="mt-1.5 block text-[0.78rem] text-zinc-500">
+              <em>Unsupported file</em> দেখালে আগে চেক করুন ফাইলটি{' '}
+              <code>Downloads</code> ফোল্ডারে ঠিক এই নামে আছে কিনা (দুইবার ডাউনলোড হলে{' '}
+              <code>(1)</code> যোগ হয়)।
+            </span>
           </>,
           <>
             অন্য যেকোনো Linux ডিস্ট্রোর জন্য <strong>MovieStreamBD-Linux.AppImage</strong> ডাউনলোড করে চালান:
             {renderCommand(
-              'chmod +x MovieStreamBD-Linux.AppImage && ./MovieStreamBD-Linux.AppImage'
+              'chmod +x ~/Downloads/MovieStreamBD-Linux.AppImage && ~/Downloads/MovieStreamBD-Linux.AppImage'
             )}
+            <span className="mt-1.5 block text-[0.78rem] text-zinc-500">
+              Ubuntu 22.04/24.04-এ AppImage না খুললে শেষে{' '}
+              <code>--appimage-extract-and-run</code> যোগ করে চালান।
+            </span>
           </>,
           <>
             কোনো Node.js বা অতিরিক্ত সেটআপ লাগবে না—নতুন ভার্সন এলে অ্যাপের ভেতরেই{' '}
-            <strong>update popup</strong> দেখতে পাবেন।
+            <strong>update popup</strong> দেখতে পাবেন (শুধু 64-bit x86_64 Linux PC-র জন্য)।
           </>,
         ]
       : [
           <>
             On Ubuntu, Debian, Mint, or Pop!_OS, download{' '}
-            <strong>MovieStreamBD-Linux.deb</strong> and install it with:
-            {renderCommand('sudo apt install ./MovieStreamBD-Linux.deb')}
+            <strong>MovieStreamBD-Linux.deb</strong> and run this from any terminal (if saved elsewhere, <code>cd</code> into that folder first):
+            {renderCommand('sudo apt install ~/Downloads/MovieStreamBD-Linux.deb')}
+            <span className="mt-1.5 block text-[0.78rem] text-zinc-500">
+              If <code>apt</code> says <em>Unsupported file</em>, verify the file is in{' '}
+              <code>~/Downloads</code> with the exact filename (not renamed with <code>(1)</code>).
+            </span>
           </>,
           <>
             On any other Linux distro, download{' '}
             <strong>MovieStreamBD-Linux.AppImage</strong> and run:
             {renderCommand(
-              'chmod +x MovieStreamBD-Linux.AppImage && ./MovieStreamBD-Linux.AppImage'
+              'chmod +x ~/Downloads/MovieStreamBD-Linux.AppImage && ~/Downloads/MovieStreamBD-Linux.AppImage'
             )}
+            <span className="mt-1.5 block text-[0.78rem] text-zinc-500">
+              On Ubuntu 22.04/24.04 without FUSE, append{' '}
+              <code>--appimage-extract-and-run</code> to launch directly.
+            </span>
           </>,
           <>
             No Node.js or extra runtime setup needed — new updates appear automatically as an{' '}
-            <strong>in-app update popup</strong>.
+            <strong>in-app update popup</strong> (for 64-bit x86_64 Linux PCs).
           </>,
         ];
 
@@ -209,14 +227,14 @@ export function InstallGuideSection({
         <div
           role="tablist"
           aria-label="Installation platform"
-          className="mb-5 inline-flex flex-wrap gap-1.5 rounded-[13px] border border-white/[0.085] bg-[#060608] p-1"
+          className="mb-5 grid w-full grid-cols-2 gap-1.5 rounded-[13px] border border-white/[0.085] bg-[#060608] p-1 sm:inline-flex sm:w-auto sm:flex-wrap"
         >
           {tabs.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`rounded-[9px] px-4 py-2 text-[0.82rem] font-bold transition-colors ${
+              className={`rounded-[9px] px-3.5 py-2 text-center text-[0.82rem] font-bold transition-colors sm:px-4 ${
                 tab === item.id
                   ? 'bg-[#e50914] text-white'
                   : 'text-zinc-400 hover:text-white'
