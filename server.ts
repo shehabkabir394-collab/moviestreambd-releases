@@ -57,6 +57,39 @@ const GITHUB_RELEASES_ATOM = `https://github.com/${GITHUB_REPO}/releases.atom`;
 const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 const LATEST_DIRECT_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/MovieStreamBD-latest.apk`;
 
+const PC_GITHUB_REPO = 'shehabkabir394-collab/Pc-app';
+const PC_RELEASES_TAG_API = `https://api.github.com/repos/${PC_GITHUB_REPO}/releases/tags/pc-latest`;
+const PC_RELEASES_URL = `https://github.com/${PC_GITHUB_REPO}/releases/tag/pc-latest`;
+const PC_WINDOWS_SETUP_URL = `https://github.com/${PC_GITHUB_REPO}/releases/download/pc-latest/MovieStreamBD-Setup.exe`;
+const PC_WINDOWS_PORTABLE_URL = `https://github.com/${PC_GITHUB_REPO}/releases/download/pc-latest/MovieStreamBD-Portable.exe`;
+const PC_LINUX_DEB_URL = `https://github.com/${PC_GITHUB_REPO}/releases/download/pc-latest/MovieStreamBD-Linux.deb`;
+const PC_LINUX_APPIMAGE_URL = `https://github.com/${PC_GITHUB_REPO}/releases/download/pc-latest/MovieStreamBD-Linux.AppImage`;
+const PC_VERSION_MANIFEST_URL = `https://github.com/${PC_GITHUB_REPO}/releases/download/pc-latest/desktop-version.json`;
+
+interface ServerDesktopRelease {
+  tag: string;
+  version: string;
+  publishedAt: string;
+  htmlUrl: string;
+  windowsSetupUrl: string;
+  windowsSetupSizeBytes: number;
+  windowsSetupSha256: string;
+  windowsPortableUrl: string;
+  windowsPortableSizeBytes: number;
+  windowsPortableSha256: string;
+  linuxDebUrl: string;
+  linuxDebSizeBytes: number;
+  linuxDebSha256: string;
+  linuxAppImageUrl: string;
+  linuxAppImageSizeBytes: number;
+  linuxAppImageSha256: string;
+  totalDownloads: number;
+}
+
+const DESKTOP_CACHE_TTL_MS = 60 * 1000;
+let cachedDesktopRelease: ServerDesktopRelease | null = null;
+let cachedDesktopAt = 0;
+
 const CACHE_TTL_MS = 15 * 1000;
 let cachedReleases: ServerAppRelease[] | null = null;
 let cachedTvReleases: ServerAppRelease[] | null = null;
@@ -638,6 +671,128 @@ async function fetchLatestReleases(force = false): Promise<{
   throw new Error('Unable to fetch GitHub releases');
 }
 
+async function fetchDesktopRelease(force = false): Promise<ServerDesktopRelease> {
+  const now = Date.now();
+  if (!force && cachedDesktopRelease && now - cachedDesktopAt < DESKTOP_CACHE_TTL_MS) {
+    return cachedDesktopRelease;
+  }
+
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'MovieStreamBD-Releases-Portal',
+  };
+  const ghToken = getConfiguredGitHubToken();
+  if (ghToken) {
+    headers.Authorization = `Bearer ${ghToken}`;
+  }
+
+  const next: ServerDesktopRelease = {
+    tag: 'pc-latest',
+    version: cachedDesktopRelease?.version || 'v1.0.5',
+    publishedAt: cachedDesktopRelease?.publishedAt || '',
+    htmlUrl: PC_RELEASES_URL,
+    windowsSetupUrl: PC_WINDOWS_SETUP_URL,
+    windowsSetupSizeBytes: cachedDesktopRelease?.windowsSetupSizeBytes || Math.round(89.4 * 1024 * 1024),
+    windowsSetupSha256: cachedDesktopRelease?.windowsSetupSha256 || '',
+    windowsPortableUrl: PC_WINDOWS_PORTABLE_URL,
+    windowsPortableSizeBytes: cachedDesktopRelease?.windowsPortableSizeBytes || Math.round(82.0 * 1024 * 1024),
+    windowsPortableSha256: cachedDesktopRelease?.windowsPortableSha256 || '',
+    linuxDebUrl: PC_LINUX_DEB_URL,
+    linuxDebSizeBytes: cachedDesktopRelease?.linuxDebSizeBytes || Math.round(86.6 * 1024 * 1024),
+    linuxDebSha256: cachedDesktopRelease?.linuxDebSha256 || '',
+    linuxAppImageUrl: PC_LINUX_APPIMAGE_URL,
+    linuxAppImageSizeBytes: cachedDesktopRelease?.linuxAppImageSizeBytes || Math.round(109.5 * 1024 * 1024),
+    linuxAppImageSha256: cachedDesktopRelease?.linuxAppImageSha256 || '',
+    totalDownloads: cachedDesktopRelease?.totalDownloads || 0,
+  };
+
+  let fetchedAny = false;
+  const [releaseRes, manifestRes] = await Promise.all([
+    fetch(PC_RELEASES_TAG_API, {
+      headers,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(6000),
+    }).catch(() => null),
+    fetch(PC_VERSION_MANIFEST_URL, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'MovieStreamBD-Releases-Portal',
+      },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(6000),
+    }).catch(() => null),
+  ]);
+
+  if (manifestRes && manifestRes.ok) {
+    try {
+      const m = (await manifestRes.json()) as {
+        version?: string;
+        tag?: string;
+        publishedAt?: string;
+      };
+      if (typeof m.version === 'string' && m.version.trim()) {
+        const clean = m.version.trim();
+        next.version = /^v/i.test(clean) ? clean : `v${clean}`;
+        fetchedAny = true;
+      }
+      if (typeof m.publishedAt === 'string' && m.publishedAt.trim()) {
+        next.publishedAt = m.publishedAt.trim();
+        fetchedAny = true;
+      }
+    } catch {
+      // Ignore invalid manifest JSON
+    }
+  }
+
+  if (releaseRes && releaseRes.ok) {
+    try {
+      const rel = (await releaseRes.json()) as GitHubReleaseResponse;
+      fetchedAny = true;
+      if (rel.published_at && !next.publishedAt) {
+        next.publishedAt = rel.published_at;
+      }
+      if (rel.html_url) {
+        next.htmlUrl = rel.html_url;
+      }
+      const nameVerMatch = (rel.name || rel.body || '').match(/v?\d+\.\d+\.\d+/i);
+      if (nameVerMatch && (!manifestRes || !manifestRes.ok)) {
+        const matched = nameVerMatch[0];
+        next.version = /^v/i.test(matched) ? matched : `v${matched}`;
+      }
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      let dlSum = 0;
+      for (const a of assets) {
+        const lower = (a.name || '').toLowerCase();
+        const sha = (a.digest || '').replace(/^sha256:/i, '');
+        dlSum += Number(a.download_count ?? 0);
+        if (lower === 'moviestreambd-setup.exe') {
+          if (a.size) next.windowsSetupSizeBytes = a.size;
+          if (sha) next.windowsSetupSha256 = sha;
+        } else if (lower === 'moviestreambd-portable.exe') {
+          if (a.size) next.windowsPortableSizeBytes = a.size;
+          if (sha) next.windowsPortableSha256 = sha;
+        } else if (lower === 'moviestreambd-linux.deb') {
+          if (a.size) next.linuxDebSizeBytes = a.size;
+          if (sha) next.linuxDebSha256 = sha;
+        } else if (lower === 'moviestreambd-linux.appimage') {
+          if (a.size) next.linuxAppImageSizeBytes = a.size;
+          if (sha) next.linuxAppImageSha256 = sha;
+        }
+      }
+      next.totalDownloads = dlSum;
+    } catch {
+      // Ignore parse error
+    }
+  }
+
+  if (fetchedAny) {
+    cachedDesktopRelease = next;
+    cachedDesktopAt = now;
+  }
+
+  return next;
+}
+
 function getCliArg(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);
   if (idx !== -1 && idx + 1 < process.argv.length) {
@@ -987,6 +1142,17 @@ async function startServer() {
       });
     } catch {
       res.status(502).json({ ok: false, error: 'Failed to fetch GitHub stats' });
+    }
+  });
+
+  app.get('/api/desktop-release', async (req, res) => {
+    const force = req.query.force === '1' || req.query.force === 'true';
+    try {
+      const desktop = await fetchDesktopRelease(force);
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      res.json({ ok: true, desktop });
+    } catch {
+      res.status(502).json({ ok: false, error: 'Failed to sync desktop release' });
     }
   });
 

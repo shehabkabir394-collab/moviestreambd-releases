@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
-  Copy,
   Download,
   Megaphone,
   PauseCircle,
   ShieldCheck,
-  Tv,
 } from 'lucide-react';
 import { Navbar } from './components/Navbar';
+import { Icon3D } from './components/Icons3D';
 import { MotionPromoSection } from './components/MotionPromoSection';
 import { ScreenshotShowcase } from './components/ScreenshotShowcase';
 import { FeaturesBentoSection } from './components/FeaturesBentoSection';
@@ -63,17 +62,22 @@ import {
   compareSemverTagsDesc,
   formatMegabytes,
   getAutoLatestApkHref,
+  getDesktopTrackTag,
   getReleaseApkInfo,
   GITHUB_LATEST_RELEASE_API,
   GITHUB_RELEASES_API,
   GITHUB_RELEASES_URL,
   isTvAssetName,
   LATEST_DIRECT_APK_URL,
+  PC_RELEASES_TAG_API,
+  PC_VERSION_MANIFEST_URL,
   PREVIEW_SLIDES,
+  SEED_DESKTOP_RELEASE,
   SEED_RELEASES,
   SEED_TV_RELEASES,
   type AppEdition,
   type AppRelease,
+  type DesktopReleaseInfo,
 } from './data/releases';
 import { TV_PREVIEW_SLIDES } from './data/tvPreviews';
 import {
@@ -102,7 +106,22 @@ interface GitHubReleaseResponse {
 
 const MOBILE_CACHE_KEY = 'msbd_cached_mobile_releases_v3';
 const TV_CACHE_KEY = 'msbd_cached_tv_releases_v3';
+const DESKTOP_CACHE_KEY = 'msbd_cached_desktop_release_v1';
 const LANG_CACHE_KEY = 'msbd_lang';
+
+function getInitialDesktopRelease(): DesktopReleaseInfo {
+  try {
+    const raw = localStorage.getItem(DESKTOP_CACHE_KEY);
+    if (!raw) return SEED_DESKTOP_RELEASE;
+    const parsed = JSON.parse(raw) as Partial<DesktopReleaseInfo>;
+    if (!parsed || typeof parsed !== 'object' || !parsed.windowsSetupUrl) {
+      return SEED_DESKTOP_RELEASE;
+    }
+    return { ...SEED_DESKTOP_RELEASE, ...parsed };
+  } catch {
+    return SEED_DESKTOP_RELEASE;
+  }
+}
 
 function getInitialLang(): PortalLang {
   try {
@@ -151,6 +170,9 @@ export default function App() {
   );
   const [tvReleases, setTvReleases] = useState<AppRelease[]>(
     getInitialTvReleases
+  );
+  const [desktopRelease, setDesktopRelease] = useState<DesktopReleaseInfo>(
+    getInitialDesktopRelease
   );
   const [selectedMobileTag, setSelectedMobileTag] = useState<string>(
     () => getInitialMobileReleases()[0].tag
@@ -807,11 +829,140 @@ export default function App() {
     [applySyncedTracks, parseGitHubPayload]
   );
 
+  const syncDesktopRelease = useCallback(
+    async (force = false, signal?: AbortSignal) => {
+      try {
+        try {
+          const proxyRes = await fetch(
+            `./api/desktop-release${force ? '?force=1' : ''}`,
+            {
+              signal,
+              cache: 'no-store',
+              headers: { Accept: 'application/json' },
+            }
+          );
+          if (proxyRes.ok) {
+            const ct = proxyRes.headers.get('content-type') || '';
+            if (ct.includes('application/json')) {
+              const payload = (await proxyRes.json()) as {
+                ok?: boolean;
+                desktop?: DesktopReleaseInfo;
+              };
+              if (payload?.ok && payload.desktop?.windowsSetupUrl) {
+                setDesktopRelease(payload.desktop);
+                try {
+                  localStorage.setItem(
+                    DESKTOP_CACHE_KEY,
+                    JSON.stringify(payload.desktop)
+                  );
+                } catch {
+                  // Ignore storage errors
+                }
+                return;
+              }
+            }
+          }
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') throw err;
+        }
+
+        // Static fallback (e.g., GitHub Pages)
+        const next: DesktopReleaseInfo = { ...SEED_DESKTOP_RELEASE };
+        let updated = false;
+        const [manifestRes, ghRes] = await Promise.all([
+          fetch(PC_VERSION_MANIFEST_URL, {
+            signal,
+            cache: 'no-store',
+          }).catch(() => null),
+          fetch(PC_RELEASES_TAG_API, {
+            signal,
+            cache: 'no-store',
+            headers: { Accept: 'application/vnd.github+json' },
+          }).catch(() => null),
+        ]);
+
+        if (manifestRes && manifestRes.ok) {
+          try {
+            const m = (await manifestRes.json()) as {
+              version?: string;
+              publishedAt?: string;
+            };
+            if (typeof m.version === 'string' && m.version.trim()) {
+              const clean = m.version.trim();
+              next.version = /^v/i.test(clean) ? clean : `v${clean}`;
+              updated = true;
+            }
+            if (typeof m.publishedAt === 'string' && m.publishedAt.trim()) {
+              next.publishedAt = m.publishedAt.trim();
+              updated = true;
+            }
+          } catch {
+            // Ignore invalid manifest JSON
+          }
+        }
+
+        if (ghRes && ghRes.ok) {
+          try {
+            const rel = (await ghRes.json()) as GitHubReleaseResponse;
+            updated = true;
+            if (rel.published_at && !next.publishedAt) {
+              next.publishedAt = rel.published_at;
+            }
+            if (rel.html_url) {
+              next.htmlUrl = rel.html_url;
+            }
+            const nameMatch = (rel.name || rel.body || '').match(/v?\d+\.\d+\.\d+/i);
+            if (nameMatch && (!manifestRes || !manifestRes.ok)) {
+              const matched = nameMatch[0];
+              next.version = /^v/i.test(matched) ? matched : `v${matched}`;
+            }
+            const assets = Array.isArray(rel.assets) ? rel.assets : [];
+            let dlSum = 0;
+            for (const a of assets) {
+              const lower = (a.name || '').toLowerCase();
+              const sha = (a.digest || '').replace(/^sha256:/i, '');
+              dlSum += Number(a.download_count ?? 0);
+              if (lower === 'moviestreambd-setup.exe') {
+                if (a.size) next.windowsSetupSizeBytes = a.size;
+                if (sha) next.windowsSetupSha256 = sha;
+              } else if (lower === 'moviestreambd-portable.exe') {
+                if (a.size) next.windowsPortableSizeBytes = a.size;
+                if (sha) next.windowsPortableSha256 = sha;
+              } else if (lower === 'moviestreambd-linux.deb') {
+                if (a.size) next.linuxDebSizeBytes = a.size;
+                if (sha) next.linuxDebSha256 = sha;
+              } else if (lower === 'moviestreambd-linux.appimage') {
+                if (a.size) next.linuxAppImageSizeBytes = a.size;
+                if (sha) next.linuxAppImageSha256 = sha;
+              }
+            }
+            next.totalDownloads = dlSum;
+          } catch {
+            // Ignore parse error
+          }
+        }
+
+        if (updated) {
+          setDesktopRelease(next);
+          try {
+            localStorage.setItem(DESKTOP_CACHE_KEY, JSON.stringify(next));
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      } catch {
+        // Keep cached/seeded desktop release silently
+      }
+    },
+    []
+  );
+
   useEffect(() => {
     const controller = new AbortController();
     let lastCheckedAt = Date.now();
 
     void syncReleases(false, controller.signal);
+    void syncDesktopRelease(false, controller.signal);
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -837,7 +988,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleResumeSync);
       window.removeEventListener('focus', handleResumeSync);
     };
-  }, [syncReleases]);
+  }, [syncReleases, syncDesktopRelease]);
 
   const latestMobileRelease = mobileReleases[0];
   const baseLatestTvRelease = tvReleases[0];
@@ -930,6 +1081,16 @@ export default function App() {
       showToast(t.toast_copied);
     }
   }, [autoLatestTvHref, showToast, t.toast_copied]);
+
+  const handleCopyCommand = useCallback(
+    async (command: string) => {
+      const ok = await copyTextToClipboard(command);
+      if (ok) {
+        showToast(t.toast_cmd_copied);
+      }
+    },
+    [showToast, t.toast_cmd_copied]
+  );
 
   const activeLightboxSlides =
     edition === 'tv' ? TV_PREVIEW_SLIDES : PREVIEW_SLIDES;
@@ -1060,19 +1221,7 @@ export default function App() {
                     className="flex w-full items-center justify-between gap-3.5 rounded-[16px] border border-[#ffa0a8]/35 bg-gradient-to-br from-[#ff293b] via-[#e50914] to-[#b80610] px-[18px] py-[15px] text-white shadow-[0_10px_26px_-10px_rgba(229,9,20,0.65)] transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:scale-[0.985]"
                   >
                     <span className="flex min-w-0 items-center gap-3.5">
-                      <span
-                        aria-hidden="true"
-                        className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-[11px] bg-black/25"
-                      >
-                        <svg
-                          width="22"
-                          height="22"
-                          viewBox="0 0 24 24"
-                          fill="currentColor"
-                        >
-                          <path d="M6 18c0 .55.45 1 1 1h1v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h2v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h1c.55 0 1-.45 1-1V8H6v10zM3.5 8C2.67 8 2 8.67 2 9.5v7c0 .83.67 1.5 1.5 1.5S5 17.33 5 16.5v-7C5 8.67 4.33 8 3.5 8zm17 0c-.83 0-1.5.67-1.5 1.5v7c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5zm-4.97-5.84l1.3-1.3c.2-.2.2-.51 0-.71-.2-.2-.51-.2-.71 0l-1.48 1.48C13.85 1.23 12.95 1 12 1c-.96 0-1.86.23-2.66.63L7.85.15c-.2-.2-.51-.2-.71 0-.2.2-.2.51 0 .71l1.31 1.31C6.97 3.26 6 5.01 6 7h12c0-1.99-.97-3.75-2.47-4.84zM10 5H9V4h1v1zm5 0h-1V4h1v1z" />
-                        </svg>
-                      </span>
+                      <Icon3D name="android" size="md" className="ring-white/30 shadow-[0_8px_18px_-4px_rgba(0,0,0,0.45)]" />
                       <span>
                         <span className="block text-[0.73rem] font-semibold leading-tight text-white/85">
                           {t.dl_for}
@@ -1097,14 +1246,9 @@ export default function App() {
                       handleTrackDownload(latestTvApk.trackTag, 'hero');
                       void syncReleases(true);
                     }}
-                    className="flex items-center gap-2.5 rounded-[12px] border border-white/[0.16] bg-[#121319] px-3.5 py-3 text-white transition-colors hover:border-white/[0.28] hover:bg-[#181a22]"
+                    className="flex items-center gap-2.5 rounded-[13px] border border-white/[0.16] bg-[#121319] px-3 py-2.5 text-white transition-colors hover:border-sky-400/35 hover:bg-[#181a22]"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-[#181a22] text-[#38bdf8]"
-                    >
-                      <Tv className="h-[18px] w-[18px]" />
-                    </span>
+                    <Icon3D name="tv" size="sm" />
                     <span className="min-w-0">
                       <span className="block truncate text-[0.86rem] font-bold leading-tight">
                         {t.tv_label}
@@ -1118,14 +1262,9 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => void handleCopyTvLink()}
-                    className="flex items-center gap-2.5 rounded-[12px] border border-white/[0.16] bg-[#121319] px-3.5 py-3 text-left text-white transition-colors hover:border-white/[0.28] hover:bg-[#181a22]"
+                    className="flex items-center gap-2.5 rounded-[13px] border border-white/[0.16] bg-[#121319] px-3 py-2.5 text-left text-white transition-colors hover:border-fuchsia-400/35 hover:bg-[#181a22]"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-[#181a22] text-[#818cf8]"
-                    >
-                      <Copy className="h-[17px] w-[17px]" />
-                    </span>
+                    <Icon3D name="link" size="sm" />
                     <span className="min-w-0">
                       <span className="block truncate text-[0.86rem] font-bold leading-tight">
                         {t.copy_tv_short}
@@ -1136,6 +1275,52 @@ export default function App() {
                     </span>
                   </button>
                 </div>
+
+                {!portalConfig.downloadsPaused ? (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <a
+                      href={desktopRelease.windowsSetupUrl}
+                      onClick={() =>
+                        handleTrackDownload(
+                          getDesktopTrackTag(desktopRelease.version, 'win'),
+                          'hero'
+                        )
+                      }
+                      className="flex items-center gap-2.5 rounded-[13px] border border-white/[0.14] bg-[#121319] px-3 py-2.5 text-white transition-colors hover:border-blue-400/35 hover:bg-[#181a22]"
+                    >
+                      <Icon3D name="windows" size="sm" />
+                      <span className="min-w-0">
+                        <span className="block truncate text-[0.84rem] font-bold leading-tight">
+                          {t.win_label}
+                        </span>
+                        <span className="mt-0.5 block truncate font-mono text-[0.7rem] leading-tight text-zinc-400 tabular-nums">
+                          {t.win_sub} · {formatMegabytes(desktopRelease.windowsSetupSizeBytes)}
+                        </span>
+                      </span>
+                    </a>
+
+                    <a
+                      href={desktopRelease.linuxDebUrl}
+                      onClick={() =>
+                        handleTrackDownload(
+                          getDesktopTrackTag(desktopRelease.version, 'linux'),
+                          'hero'
+                        )
+                      }
+                      className="flex items-center gap-2.5 rounded-[13px] border border-white/[0.14] bg-[#121319] px-3 py-2.5 text-white transition-colors hover:border-amber-400/35 hover:bg-[#181a22]"
+                    >
+                      <Icon3D name="linux" size="sm" />
+                      <span className="min-w-0">
+                        <span className="block truncate text-[0.84rem] font-bold leading-tight">
+                          {t.linux_label}
+                        </span>
+                        <span className="mt-0.5 block truncate font-mono text-[0.7rem] leading-tight text-zinc-400 tabular-nums">
+                          {t.linux_sub} · {formatMegabytes(desktopRelease.linuxDebSizeBytes)}
+                        </span>
+                      </span>
+                    </a>
+                  </div>
+                ) : null}
               </div>
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.8rem] text-zinc-400">
@@ -1272,6 +1457,7 @@ export default function App() {
             lang={lang}
             mobileRelease={latestMobileRelease}
             tvRelease={latestTvRelease}
+            desktopRelease={desktopRelease}
             mobileDownloadHref={autoLatestMobileHref}
             tvDownloadHref={autoLatestTvHref}
             downloadsPaused={portalConfig.downloadsPaused}
@@ -1283,6 +1469,9 @@ export default function App() {
               setEdition(targetEdition);
               handleTrackDownload(trackTag, 'hero');
               void syncReleases(true);
+            }}
+            onDesktopDownload={(trackTag) => {
+              handleTrackDownload(trackTag, 'release_details');
             }}
             onCopyTvLink={() => void handleCopyTvLink()}
           />
@@ -1310,7 +1499,11 @@ export default function App() {
           />
 
           {/* INSTALL GUIDE */}
-          <InstallGuideSection lang={lang} edition={edition} />
+          <InstallGuideSection
+            lang={lang}
+            edition={edition}
+            onCopyCommand={(cmd) => void handleCopyCommand(cmd)}
+          />
 
           {/* COMMUNITY RATINGS & REVIEWS */}
           <div ref={reviewsSectionRef}>

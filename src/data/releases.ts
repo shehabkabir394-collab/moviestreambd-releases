@@ -42,6 +42,66 @@ export const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_
 export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const LATEST_DIRECT_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/MovieStreamBD-latest.apk`;
 
+export const PC_GITHUB_REPO = 'shehabkabir394-collab/Pc-app';
+export const PC_RELEASES_TAG_API = `https://api.github.com/repos/${PC_GITHUB_REPO}/releases/tags/pc-latest`;
+export const PC_RELEASES_URL = `https://github.com/${PC_GITHUB_REPO}/releases/tag/pc-latest`;
+export const PC_WINDOWS_SETUP_URL = `https://github.com/${PC_GITHUB_REPO}/releases/download/pc-latest/MovieStreamBD-Setup.exe`;
+export const PC_WINDOWS_PORTABLE_URL = `https://github.com/${PC_GITHUB_REPO}/releases/download/pc-latest/MovieStreamBD-Portable.exe`;
+export const PC_LINUX_DEB_URL = `https://github.com/${PC_GITHUB_REPO}/releases/download/pc-latest/MovieStreamBD-Linux.deb`;
+export const PC_LINUX_APPIMAGE_URL = `https://github.com/${PC_GITHUB_REPO}/releases/download/pc-latest/MovieStreamBD-Linux.AppImage`;
+export const PC_VERSION_MANIFEST_URL = `https://github.com/${PC_GITHUB_REPO}/releases/download/pc-latest/desktop-version.json`;
+
+export interface DesktopReleaseInfo {
+  tag: string;
+  version: string;
+  publishedAt: string;
+  htmlUrl: string;
+  windowsSetupUrl: string;
+  windowsSetupSizeBytes: number;
+  windowsSetupSha256: string;
+  windowsPortableUrl: string;
+  windowsPortableSizeBytes: number;
+  windowsPortableSha256: string;
+  linuxDebUrl: string;
+  linuxDebSizeBytes: number;
+  linuxDebSha256: string;
+  linuxAppImageUrl: string;
+  linuxAppImageSizeBytes: number;
+  linuxAppImageSha256: string;
+  totalDownloads: number;
+}
+
+export const SEED_DESKTOP_RELEASE: DesktopReleaseInfo = {
+  tag: 'pc-latest',
+  version: 'v1.0.5',
+  publishedAt: '',
+  htmlUrl: PC_RELEASES_URL,
+  windowsSetupUrl: PC_WINDOWS_SETUP_URL,
+  windowsSetupSizeBytes: Math.round(89.4 * 1024 * 1024),
+  windowsSetupSha256: '',
+  windowsPortableUrl: PC_WINDOWS_PORTABLE_URL,
+  windowsPortableSizeBytes: Math.round(82.0 * 1024 * 1024),
+  windowsPortableSha256: '',
+  linuxDebUrl: PC_LINUX_DEB_URL,
+  linuxDebSizeBytes: Math.round(86.6 * 1024 * 1024),
+  linuxDebSha256: '',
+  linuxAppImageUrl: PC_LINUX_APPIMAGE_URL,
+  linuxAppImageSizeBytes: Math.round(109.5 * 1024 * 1024),
+  linuxAppImageSha256: '',
+  totalDownloads: 0,
+};
+
+export function getDesktopTrackTag(
+  version: string,
+  platform: 'win' | 'linux'
+): string {
+  const clean = (version || '').trim();
+  const semverMatch = clean.match(/v?([0-9]+\.[0-9]+\.[0-9]+)/i);
+  const base = semverMatch ? `v${semverMatch[1]}` : 'v1.0.5';
+  const suffix = platform === 'linux' ? 'linux' : 'win';
+  return `${base}-${suffix}`.slice(0, 32);
+}
+
 const BASE = import.meta.env.BASE_URL || './';
 
 export const PREVIEW_SLIDES: PreviewSlide[] = [

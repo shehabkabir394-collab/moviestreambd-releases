@@ -1,24 +1,56 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Copy } from 'lucide-react';
 import { PORTAL_I18N, type PortalLang } from '../data/i18n';
 import type { AppEdition } from '../data/releases';
+
+type GuideTab = AppEdition | 'windows' | 'linux';
 
 interface InstallGuideSectionProps {
   lang: PortalLang;
   edition: AppEdition;
+  onCopyCommand?: (command: string) => void;
 }
 
 export function InstallGuideSection({
   lang,
   edition,
+  onCopyCommand,
 }: InstallGuideSectionProps) {
   const t = PORTAL_I18N[lang];
-  const [tab, setTab] = useState<AppEdition>(edition);
+  const [tab, setTab] = useState<GuideTab>(() => {
+    if (typeof navigator !== 'undefined') {
+      const ua = navigator.userAgent || '';
+      if (/windows/i.test(ua)) return 'windows';
+      if (/linux/i.test(ua) && !/android|cros/i.test(ua)) return 'linux';
+    }
+    return edition;
+  });
 
   useEffect(() => {
-    setTab(edition);
+    setTab((current) =>
+      current === 'windows' || current === 'linux' ? current : edition
+    );
   }, [edition]);
 
-  const mobileSteps =
+  const renderCommand = (cmd: string) => (
+    <div className="mt-2 flex items-center justify-between gap-2 rounded-[10px] border border-white/[0.1] bg-[#060608] px-3 py-2">
+      <code className="overflow-x-auto font-mono text-[0.76rem] text-zinc-200 whitespace-nowrap">
+        {cmd}
+      </code>
+      {onCopyCommand ? (
+        <button
+          type="button"
+          onClick={() => onCopyCommand(cmd)}
+          className="inline-flex shrink-0 items-center gap-1 rounded-[7px] border border-white/[0.12] bg-[#181a22] px-2 py-1 text-[0.7rem] font-bold text-zinc-300 transition-colors hover:border-white/25 hover:text-white"
+        >
+          <Copy className="h-3 w-3" aria-hidden="true" />
+          <span>{t.copy_cmd}</span>
+        </button>
+      ) : null}
+    </div>
+  );
+
+  const mobileSteps: ReactNode[] =
     lang === 'bn'
       ? [
           <>
@@ -47,7 +79,7 @@ export function InstallGuideSection({
           </>,
         ];
 
-  const tvSteps =
+  const tvSteps: ReactNode[] =
     lang === 'bn'
       ? [
           <>
@@ -77,7 +109,92 @@ export function InstallGuideSection({
           </>,
         ];
 
-  const steps = tab === 'tv' ? tvSteps : mobileSteps;
+  const windowsSteps: ReactNode[] =
+    lang === 'bn'
+      ? [
+          <>
+            উপরের <strong>Windows PC</strong> কার্ড থেকে{' '}
+            <strong>MovieStreamBD-Setup.exe</strong> (ইনস্টলার) অথবা{' '}
+            <strong>MovieStreamBD-Portable.exe</strong> (ডাইরেক্ট রান) ডাউনলোড করুন।
+          </>,
+          <>
+            ফাইলটি ডাবল-ক্লিক করে চালু করুন। যদি <strong>Windows SmartScreen</strong> ওয়ার্নিং আসে,{' '}
+            <strong>More info → Run anyway</strong> সিলেক্ট করুন।
+          </>,
+          <>
+            ইনস্টল শেষ হলে অ্যাপটি খুলুন—ভবিষ্যতের সব আপডেট অ্যাপের ভেতরেই{' '}
+            <strong>auto-update পপআপ</strong> হিসেবে চলে আসবে।
+          </>,
+        ]
+      : [
+          <>
+            Download <strong>MovieStreamBD-Setup.exe</strong> (installer) or{' '}
+            <strong>MovieStreamBD-Portable.exe</strong> (no install) from the{' '}
+            <strong>Windows PC</strong> card above.
+          </>,
+          <>
+            Double-click the file to run it. If <strong>Windows SmartScreen</strong> appears, click{' '}
+            <strong>More info → Run anyway</strong>.
+          </>,
+          <>
+            Launch MovieStream BD — future releases appear automatically as an{' '}
+            <strong>in-app update popup</strong> with one-click download and install.
+          </>,
+        ];
+
+  const linuxSteps: ReactNode[] =
+    lang === 'bn'
+      ? [
+          <>
+            Ubuntu, Debian, Mint বা Pop!_OS-এর জন্য{' '}
+            <strong>MovieStreamBD-Linux.deb</strong> ডাউনলোড করে নিচের কমান্ডটি চালান:
+            {renderCommand('sudo apt install ./MovieStreamBD-Linux.deb')}
+          </>,
+          <>
+            অন্য যেকোনো Linux ডিস্ট্রোর জন্য <strong>MovieStreamBD-Linux.AppImage</strong> ডাউনলোড করে চালান:
+            {renderCommand(
+              'chmod +x MovieStreamBD-Linux.AppImage && ./MovieStreamBD-Linux.AppImage'
+            )}
+          </>,
+          <>
+            কোনো Node.js বা অতিরিক্ত সেটআপ লাগবে না—নতুন ভার্সন এলে অ্যাপের ভেতরেই{' '}
+            <strong>update popup</strong> দেখতে পাবেন।
+          </>,
+        ]
+      : [
+          <>
+            On Ubuntu, Debian, Mint, or Pop!_OS, download{' '}
+            <strong>MovieStreamBD-Linux.deb</strong> and install it with:
+            {renderCommand('sudo apt install ./MovieStreamBD-Linux.deb')}
+          </>,
+          <>
+            On any other Linux distro, download{' '}
+            <strong>MovieStreamBD-Linux.AppImage</strong> and run:
+            {renderCommand(
+              'chmod +x MovieStreamBD-Linux.AppImage && ./MovieStreamBD-Linux.AppImage'
+            )}
+          </>,
+          <>
+            No Node.js or extra runtime setup needed — new updates appear automatically as an{' '}
+            <strong>in-app update popup</strong>.
+          </>,
+        ];
+
+  const steps =
+    tab === 'tv'
+      ? tvSteps
+      : tab === 'windows'
+        ? windowsSteps
+        : tab === 'linux'
+          ? linuxSteps
+          : mobileSteps;
+
+  const tabs: { id: GuideTab; label: string }[] = [
+    { id: 'mobile', label: t.tab_mobile },
+    { id: 'tv', label: t.tab_tv },
+    { id: 'windows', label: t.tab_windows },
+    { id: 'linux', label: t.tab_linux },
+  ];
 
   return (
     <section id="guide" className="scroll-mt-[72px] pt-2 pb-14">
@@ -94,28 +211,20 @@ export function InstallGuideSection({
           aria-label="Installation platform"
           className="mb-5 inline-flex flex-wrap gap-1.5 rounded-[13px] border border-white/[0.085] bg-[#060608] p-1"
         >
-          <button
-            type="button"
-            onClick={() => setTab('mobile')}
-            className={`rounded-[9px] px-4 py-2 text-[0.82rem] font-bold transition-colors ${
-              tab === 'mobile'
-                ? 'bg-[#e50914] text-white'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            {t.tab_mobile}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('tv')}
-            className={`rounded-[9px] px-4 py-2 text-[0.82rem] font-bold transition-colors ${
-              tab === 'tv'
-                ? 'bg-[#e50914] text-white'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            {t.tab_tv}
-          </button>
+          {tabs.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`rounded-[9px] px-4 py-2 text-[0.82rem] font-bold transition-colors ${
+                tab === item.id
+                  ? 'bg-[#e50914] text-white'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
 
         <ol className="flex flex-col gap-3.5">
@@ -127,9 +236,9 @@ export function InstallGuideSection({
               <span className="mt-0.5 grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[8px] border border-[#ff293b]/35 bg-[#e50914]/[0.14] font-mono text-[0.78rem] font-extrabold text-[#ff808b] tabular-nums">
                 {idx + 1}
               </span>
-              <span className="leading-relaxed [&_strong]:text-white">
+              <div className="min-w-0 flex-1 leading-relaxed [&_strong]:text-white">
                 {content}
-              </span>
+              </div>
             </li>
           ))}
         </ol>

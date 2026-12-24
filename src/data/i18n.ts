@@ -105,6 +105,28 @@ export interface PortalCopy {
   guide_title: string;
   tab_mobile: string;
   tab_tv: string;
+  tab_windows: string;
+  tab_linux: string;
+  win_label: string;
+  win_sub: string;
+  linux_label: string;
+  linux_sub: string;
+  dev_win_t: string;
+  dev_win_s: string;
+  win_b1: string;
+  win_b2: string;
+  win_b3: string;
+  dl_win_setup_btn: string;
+  dl_win_portable_btn: string;
+  dev_linux_t: string;
+  dev_linux_s: string;
+  linux_b1: string;
+  linux_b2: string;
+  linux_b3: string;
+  dl_linux_deb_btn: string;
+  dl_linux_appimage_btn: string;
+  copy_cmd: string;
+  toast_cmd_copied: string;
   faq_eyebrow: string;
   faq_title: string;
   footer_note: string;
@@ -125,7 +147,7 @@ export const PORTAL_I18N: Record<PortalLang, PortalCopy> = {
     nav_guide: 'Guide',
     nav_reviews: 'Reviews',
     nav_faq: 'FAQ',
-    status_base: 'Official Release · Free for Android & TV',
+    status_base: 'Official Release · Android, TV, Windows & Linux',
     hero_title_top: 'Your Pocket Cinema.',
     hero_title_accent: 'Built for Speed.',
     hero_sub:
@@ -231,6 +253,28 @@ export const PORTAL_I18N: Record<PortalLang, PortalCopy> = {
     guide_title: 'Install in 30 Seconds',
     tab_mobile: 'Android Phone',
     tab_tv: 'Android TV',
+    tab_windows: 'Windows PC',
+    tab_linux: 'Linux PC',
+    win_label: 'Windows PC',
+    win_sub: 'Setup .exe',
+    linux_label: 'Linux PC',
+    linux_sub: '.deb / AppImage',
+    dev_win_t: 'Windows PC',
+    dev_win_s: 'Windows 10 / 11 (64-bit)',
+    win_b1: 'Native desktop app with bundled engine',
+    win_b2: 'Clean sidebar, Ctrl+K search & shortcuts',
+    win_b3: 'Automatic in-app update popup',
+    dl_win_setup_btn: 'Download Installer (.exe)',
+    dl_win_portable_btn: 'Windows Portable (.exe)',
+    dev_linux_t: 'Linux PC',
+    dev_linux_s: 'Ubuntu, Debian & All Distros',
+    linux_b1: '.deb package & universal .AppImage',
+    linux_b2: 'No Node.js or extra setup needed',
+    linux_b3: 'Automatic in-app update popup',
+    dl_linux_deb_btn: 'Download Linux (.deb)',
+    dl_linux_appimage_btn: 'Download Portable (.AppImage)',
+    copy_cmd: 'Copy',
+    toast_cmd_copied: 'Install command copied!',
     faq_eyebrow: 'HELP & FAQ',
     faq_title: 'Frequently Asked Questions',
     footer_note: 'Official signed builds via GitHub Releases',
@@ -249,7 +293,7 @@ export const PORTAL_I18N: Record<PortalLang, PortalCopy> = {
     nav_guide: 'গাইড',
     nav_reviews: 'রিভিউ',
     nav_faq: 'প্রশ্নোত্তর',
-    status_base: 'অফিশিয়াল রিলিজ · Android ও TV-তে ফ্রি',
+    status_base: 'অফিশিয়াল রিলিজ · Android, TV, Windows ও Linux',
     hero_title_top: 'আপনার পকেট সিনেমা।',
     hero_title_accent: 'দ্রুত, ঝকঝকে ও ফ্রি।',
     hero_sub:
@@ -355,6 +399,28 @@ export const PORTAL_I18N: Record<PortalLang, PortalCopy> = {
     guide_title: '৩০ সেকেন্ডে ইনস্টল করুন',
     tab_mobile: 'Android ফোন',
     tab_tv: 'Android TV',
+    tab_windows: 'Windows PC',
+    tab_linux: 'Linux PC',
+    win_label: 'Windows PC',
+    win_sub: 'Setup .exe',
+    linux_label: 'Linux PC',
+    linux_sub: '.deb / AppImage',
+    dev_win_t: 'Windows PC',
+    dev_win_s: 'Windows 10 / 11 (64-bit)',
+    win_b1: 'বান্ডেলড ইঞ্জিনসহ নেটিভ ডেস্কটপ অ্যাপ',
+    win_b2: 'ক্লিন সাইডবার, Ctrl+K সার্চ ও শর্টকাট',
+    win_b3: 'অটো ইন-অ্যাপ আপডেট পপআপ',
+    dl_win_setup_btn: 'Windows ইনস্টলার (.exe)',
+    dl_win_portable_btn: 'Windows পোর্টেবল (.exe)',
+    dev_linux_t: 'Linux PC',
+    dev_linux_s: 'Ubuntu, Debian ও সব ডিস্ট্রো',
+    linux_b1: '.deb প্যাকেজ ও ইউনিভার্সাল .AppImage',
+    linux_b2: 'Node.js বা আলাদা সেটআপ লাগে না',
+    linux_b3: 'অটো ইন-অ্যাপ আপডেট পপআপ',
+    dl_linux_deb_btn: 'Linux ডাউনলোড (.deb)',
+    dl_linux_appimage_btn: 'পোর্টেবল ডাউনলোড (.AppImage)',
+    copy_cmd: 'কপি',
+    toast_cmd_copied: 'ইনস্টল কমান্ড কপি হয়েছে!',
     faq_eyebrow: 'সাহায্য ও প্রশ্নোত্তর',
     faq_title: 'সাধারণ প্রশ্ন ও উত্তর',
     footer_note: 'GitHub Releases থেকে অফিশিয়াল সাইনড বিল্ড',

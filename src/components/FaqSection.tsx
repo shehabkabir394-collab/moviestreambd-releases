@@ -31,6 +31,12 @@ const FAQ_ITEMS = [
     aEn: 'Click "Copy TV Link" in the Android TV card above, open the Downloader app on your TV, paste the link, and install — or transfer the APK from your phone using Send Files to TV.',
     aBn: 'উপরের Android TV কার্ড থেকে "TV লিংক কপি" করে টিভির Downloader অ্যাপে পেস্ট করুন অথবা ফোনে APK নামিয়ে Send Files to TV দিয়ে টিভিতে পাঠান।',
   },
+  {
+    qEn: 'Can I use MovieStream BD on Windows or Linux PC?',
+    qBn: 'Windows বা Linux পিসিতে কি MovieStream BD চালানো যাবে?',
+    aEn: 'Yes! Download the Windows installer (.exe), Windows portable (.exe), Linux .deb, or universal .AppImage from the platform section above. No Node.js is required, and future updates appear automatically as an in-app popup.',
+    aBn: 'হ্যাঁ! উপরের প্ল্যাটফর্ম সেকশন থেকে Windows ইনস্টলার (.exe), পোর্টেবল (.exe), Linux .deb অথবা ইউনিভার্সাল .AppImage ডাউনলোড করুন। আলাদা Node.js লাগে না এবং নতুন আপডেট অ্যাপের ভেতরেই পপআপ হিসেবে চলে আসে।',
+  },
 ];
 
 export function FaqSection({ lang }: FaqSectionProps) {

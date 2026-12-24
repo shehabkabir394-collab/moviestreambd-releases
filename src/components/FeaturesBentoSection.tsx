@@ -20,6 +20,7 @@ interface FeatureItem {
   wide?: boolean;
   accent?: boolean;
   icon: typeof Zap;
+  iconStyle: string;
   titleEn: string;
   titleBn: string;
   descEn: string;
@@ -34,6 +35,8 @@ const FEATURES: FeatureItem[] = [
     wide: true,
     accent: true,
     icon: Zap,
+    iconStyle:
+      'bg-gradient-to-br from-[#ff5e6c] via-[#e50914] to-[#9b0812] text-white border-t border-white/40 shadow-[0_8px_18px_-4px_rgba(229,9,20,0.6),inset_0_2px_3px_rgba(255,255,255,0.35),inset_0_-3px_5px_rgba(0,0,0,0.3)]',
     titleEn: 'Instant 1080p & 4K Cinema Player',
     titleBn: 'সুপার ফাস্ট 1080p ও 4K সিনেমা প্লেয়ার',
     descEn:
@@ -46,6 +49,8 @@ const FEATURES: FeatureItem[] = [
     id: 'live-sports',
     cat: 'content',
     icon: Film,
+    iconStyle:
+      'bg-gradient-to-br from-[#fbbf24] via-[#f97316] to-[#c2410c] text-white border-t border-white/45 shadow-[0_8px_18px_-4px_rgba(249,115,22,0.55),inset_0_2px_3px_rgba(255,255,255,0.4),inset_0_-3px_5px_rgba(0,0,0,0.28)]',
     titleEn: 'Live Sports & Regional Hubs',
     titleBn: 'লাইভ স্পোর্টস ও রিজিওনাল হাব',
     descEn:
@@ -58,6 +63,8 @@ const FEATURES: FeatureItem[] = [
     id: 'fresh-drops',
     cat: 'content',
     icon: Sparkles,
+    iconStyle:
+      'bg-gradient-to-br from-[#e879f9] via-[#a855f7] to-[#6d28d9] text-white border-t border-white/45 shadow-[0_8px_18px_-4px_rgba(168,85,247,0.55),inset_0_2px_3px_rgba(255,255,255,0.4),inset_0_-3px_5px_rgba(0,0,0,0.28)]',
     titleEn: 'Last 24h Updates & Top 10',
     titleBn: 'গত ২৪ ঘণ্টার আপডেট ও Top 10',
     descEn:
@@ -70,6 +77,8 @@ const FEATURES: FeatureItem[] = [
     id: 'offline-vault',
     cat: 'tools',
     icon: Download,
+    iconStyle:
+      'bg-gradient-to-br from-[#4ade80] via-[#10b981] to-[#047857] text-white border-t border-white/45 shadow-[0_8px_18px_-4px_rgba(16,185,129,0.55),inset_0_2px_3px_rgba(255,255,255,0.4),inset_0_-3px_5px_rgba(0,0,0,0.28)]',
     titleEn: 'Offline Saves & JSON Backup',
     titleBn: 'অফলাইন সেভ ও JSON ব্যাকআপ',
     descEn:
@@ -82,6 +91,8 @@ const FEATURES: FeatureItem[] = [
     id: 'az-catalog',
     cat: 'content',
     icon: Grid,
+    iconStyle:
+      'bg-gradient-to-br from-[#60a5fa] via-[#3b82f6] to-[#1d4ed8] text-white border-t border-white/45 shadow-[0_8px_18px_-4px_rgba(59,130,246,0.55),inset_0_2px_3px_rgba(255,255,255,0.4),inset_0_-3px_5px_rgba(0,0,0,0.28)]',
     titleEn: 'Full A–Z Instant Catalog',
     titleBn: 'সম্পূর্ণ A–Z ইনস্ট্যান্ট ক্যাটালগ',
     descEn:
@@ -94,6 +105,8 @@ const FEATURES: FeatureItem[] = [
     id: 'android-tv',
     cat: 'playback',
     icon: Tv,
+    iconStyle:
+      'bg-gradient-to-br from-[#38bdf8] via-[#0ea5e9] to-[#0369a1] text-white border-t border-white/45 shadow-[0_8px_18px_-4px_rgba(14,165,233,0.55),inset_0_2px_3px_rgba(255,255,255,0.4),inset_0_-3px_5px_rgba(0,0,0,0.28)]',
     titleEn: 'Dedicated Android TV Edition',
     titleBn: 'আলাদা Android TV এডিশন',
     descEn:
@@ -106,6 +119,8 @@ const FEATURES: FeatureItem[] = [
     id: 'family-safe',
     cat: 'playback',
     icon: ShieldCheck,
+    iconStyle:
+      'bg-gradient-to-br from-[#2dd4bf] via-[#14b8a6] to-[#0f766e] text-white border-t border-white/45 shadow-[0_8px_18px_-4px_rgba(20,184,166,0.55),inset_0_2px_3px_rgba(255,255,255,0.4),inset_0_-3px_5px_rgba(0,0,0,0.28)]',
     titleEn: 'Family Safe & Quality Lock',
     titleBn: 'ফ্যামিলি সেফ ও কোয়ালিটি কন্ট্রোল',
     descEn:
@@ -118,6 +133,8 @@ const FEATURES: FeatureItem[] = [
     id: 'fast-cdn',
     cat: 'tools',
     icon: Wifi,
+    iconStyle:
+      'bg-gradient-to-br from-[#fb7185] via-[#ec4899] to-[#be185d] text-white border-t border-white/45 shadow-[0_8px_18px_-4px_rgba(236,72,153,0.55),inset_0_2px_3px_rgba(255,255,255,0.4),inset_0_-3px_5px_rgba(0,0,0,0.28)]',
     titleEn: 'Zero Ads & Compact 2 MB Build',
     titleBn: 'কোনো অ্যাড নেই · মাত্র ২ MB অ্যাপ',
     descEn:
@@ -195,8 +212,10 @@ export function FeaturesBentoSection({ lang }: FeaturesBentoSectionProps) {
               }`}
             >
               <div className="flex items-center justify-between gap-2.5">
-                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] border border-[#ff293b]/35 bg-[#e50914]/15 text-[#ff6b78]">
-                  <Icon className="h-5 w-5" aria-hidden="true" />
+                <div
+                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-[13px] ${item.iconStyle}`}
+                >
+                  <Icon className="h-[21px] w-[21px] drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" aria-hidden="true" />
                 </div>
                 {item.id === 'zero-ads' ? (
                   <Smartphone className="h-4 w-4 text-zinc-500" aria-hidden="true" />
