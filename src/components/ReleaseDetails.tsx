@@ -32,6 +32,7 @@ interface ReleaseDetailsProps {
   edition: AppEdition;
   onChangeEdition: (edition: AppEdition) => void;
   isLiveSynced: boolean;
+  hasApiBackend?: boolean;
   isSyncing?: boolean;
   onSyncReleases?: () => void;
   releaseStatsMap: Record<string, number>;
@@ -48,6 +49,7 @@ export function ReleaseDetails({
   edition,
   onChangeEdition,
   isLiveSynced,
+  hasApiBackend = false,
   isSyncing = false,
   onSyncReleases,
   releaseStatsMap,
@@ -71,6 +73,12 @@ export function ReleaseDetails({
     activeRelease.tag,
     edition
   );
+  const versionedHref = hasApiBackend
+    ? `./api/download/release?edition=${edition}&tag=${encodeURIComponent(activeRelease.tag)}`
+    : activeApk.versionedUrl;
+  const latestHref = hasApiBackend
+    ? `./api/download/latest?edition=${edition}`
+    : activeApk.latestUrl;
 
   const handleSelectTag = (tag: string) => {
     if (edition === 'tv') {
@@ -197,8 +205,8 @@ export function ReleaseDetails({
 
         <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/10 pt-5">
           <a
-            href={activeApk.versionedUrl}
-            download={versionedFilename}
+            href={versionedHref}
+            download={hasApiBackend ? undefined : versionedFilename}
             onClick={() => onDownloadRelease(activeApk.trackTag)}
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E50914] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] min-h-[42px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
@@ -214,7 +222,7 @@ export function ReleaseDetails({
             <button
               type="button"
               onClick={() => {
-                const absUrl = resolveAbsoluteUrl(activeApk.latestUrl);
+                const absUrl = resolveAbsoluteUrl(latestHref);
                 void handleCopyTvUrl(absUrl);
               }}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-4 py-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/30 hover:text-white min-h-[42px] whitespace-nowrap"
@@ -233,8 +241,8 @@ export function ReleaseDetails({
             </button>
           ) : (
             <a
-              href={activeApk.latestUrl}
-              download={latestFilename}
+              href={latestHref}
+              download={hasApiBackend ? undefined : latestFilename}
               onClick={() => onDownloadRelease(activeApk.trackTag)}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-4 py-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/30 hover:text-white min-h-[42px] whitespace-nowrap"
             >
@@ -257,7 +265,7 @@ export function ReleaseDetails({
                   ? 'Synced from dedicated Android TV repository'
                   : 'Android TV sideload track · auto-syncs TV repo'
                 : isLiveSynced
-                  ? 'Synced live with GitHub Releases'
+                  ? 'Synced live with official releases'
                   : 'Cached Phone APK release builds'}
             </p>
           </div>
@@ -266,7 +274,7 @@ export function ReleaseDetails({
               type="button"
               onClick={onSyncReleases}
               disabled={isSyncing}
-              aria-label="Sync releases from GitHub"
+              aria-label="Sync latest releases"
               className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <RefreshCw

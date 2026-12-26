@@ -192,7 +192,7 @@ export function AppAnalyticsCard({
                           {fbCount.toLocaleString()} Portal
                         </span>
                         <span className="text-zinc-500">
-                          {rel.totalDownloads.toLocaleString()} GitHub
+                          {rel.totalDownloads.toLocaleString()} Releases
                         </span>
                       </div>
                     </div>
@@ -222,7 +222,7 @@ export function AppAnalyticsCard({
                         </span>
                         {rel.hasDedicatedTvApk ? (
                           <span className="text-zinc-500">
-                            {rel.totalDownloads.toLocaleString()} GitHub
+                            {rel.totalDownloads.toLocaleString()} Releases
                           </span>
                         ) : (
                           <span className="text-zinc-500">Sideload</span>

@@ -1279,7 +1279,11 @@ export default function App() {
                 {!portalConfig.downloadsPaused ? (
                   <div className="grid grid-cols-2 gap-2.5">
                     <a
-                      href={desktopRelease.windowsSetupUrl}
+                      href={
+                        hasApiBackend
+                          ? './api/download/desktop?target=windows-setup'
+                          : desktopRelease.windowsSetupUrl
+                      }
                       onClick={() =>
                         handleTrackDownload(
                           getDesktopTrackTag(desktopRelease.version, 'win'),
@@ -1300,7 +1304,11 @@ export default function App() {
                     </a>
 
                     <a
-                      href={desktopRelease.linuxDebUrl}
+                      href={
+                        hasApiBackend
+                          ? './api/download/desktop?target=linux-deb'
+                          : desktopRelease.linuxDebUrl
+                      }
                       onClick={() =>
                         handleTrackDownload(
                           getDesktopTrackTag(desktopRelease.version, 'linux'),
@@ -1460,6 +1468,7 @@ export default function App() {
             desktopRelease={desktopRelease}
             mobileDownloadHref={autoLatestMobileHref}
             tvDownloadHref={autoLatestTvHref}
+            hasApiBackend={hasApiBackend}
             downloadsPaused={portalConfig.downloadsPaused}
             onSelectEdition={(target) => {
               setEdition(target);
@@ -1490,6 +1499,7 @@ export default function App() {
               setLightboxIndex(null);
             }}
             isLiveSynced={isLiveSynced}
+            hasApiBackend={hasApiBackend}
             isSyncing={isSyncingReleases}
             onSyncReleases={() => void syncReleases(true)}
             releaseStatsMap={releaseStatsMap}

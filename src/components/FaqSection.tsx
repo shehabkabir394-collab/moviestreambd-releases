@@ -10,8 +10,8 @@ const FAQ_ITEMS = [
   {
     qEn: 'Is MovieStream BD free and safe to install?',
     qBn: 'MovieStream BD কি সম্পূর্ণ ফ্রি এবং নিরাপদ?',
-    aEn: 'Yes! MovieStream BD is 100% free with no subscription or hidden fees. Every APK build is compiled and published directly via our official GitHub Releases repository.',
-    aBn: 'হ্যাঁ! MovieStream BD সম্পূর্ণ ফ্রি এবং কোনো সাবস্ক্রিপশন ফি নেই। প্রতিটি APK সরাসরি আমাদের অফিশিয়াল GitHub Releases রিপোজিটরি থেকে পাবলিশ করা হয়।',
+    aEn: 'Yes! MovieStream BD is 100% free with no subscription or hidden fees. Every APK build is compiled and published directly via our official release channel.',
+    aBn: 'হ্যাঁ! MovieStream BD সম্পূর্ণ ফ্রি এবং কোনো সাবস্ক্রিপশন ফি নেই। প্রতিটি APK সরাসরি আমাদের অফিশিয়াল রিলিজ চ্যানেল থেকে পাবলিশ করা হয়।',
   },
   {
     qEn: 'What is the difference between Phone and Android TV versions?',

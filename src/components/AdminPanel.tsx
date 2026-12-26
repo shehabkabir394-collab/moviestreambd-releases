@@ -1321,10 +1321,10 @@ export function AdminPanel({
                 sub:
                   overview.totalDownloads > 0
                     ? githubTotalDownloads !== null
-                      ? `Unified Live DB · GitHub: ${githubTotalDownloads.toLocaleString()}`
+                      ? `Unified Live DB · Releases: ${githubTotalDownloads.toLocaleString()}`
                       : 'Unified Live DB'
                     : githubTotalDownloads !== null
-                      ? `GitHub Live (${quotaReachedNotice ? 'DB quota reached' : 'DB empty'})`
+                      ? `Releases Live (${quotaReachedNotice ? 'DB quota reached' : 'DB empty'})`
                       : 'Unified Live DB',
                 color: 'text-[#22D3EE]',
               },
@@ -1804,7 +1804,7 @@ export function AdminPanel({
                   >
                     {savingOverview
                       ? 'Syncing...'
-                      : `Use GitHub Total (${githubTotalDownloads.toLocaleString()})`}
+                      : `Use Release Total (${githubTotalDownloads.toLocaleString()})`}
                   </button>
                 ) : null}
                 <button
@@ -1948,7 +1948,7 @@ export function AdminPanel({
                       {item.label}
                     </span>
                     <span className="text-xs text-zinc-400 tabular-nums">
-                      GitHub: {item.githubDownloads.toLocaleString()} · Portal:{' '}
+                      Releases: {item.githubDownloads.toLocaleString()} · Portal:{' '}
                       {(releaseStatsMap[item.tag] ?? 0).toLocaleString()}
                     </span>
                   </div>
@@ -2149,7 +2149,7 @@ export function AdminPanel({
                 maxLength={500}
                 value={tvApkOverrideUrl}
                 onChange={(e) => setTvApkOverrideUrl(e.target.value)}
-                placeholder="https://github.com/.../MovieStreamBD-TV-latest.apk (leave empty to use synced release)"
+                placeholder="https://example.com/.../MovieStreamBD-TV-latest.apk (leave empty to use synced release)"
                 className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2.5 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-[#E50914] focus:outline-none"
               />
             </div>
@@ -2232,7 +2232,7 @@ export function AdminPanel({
                   aria-hidden="true"
                 />
                 <span>
-                  {isSyncingReleases ? 'Syncing...' : 'Force Sync GitHub'}
+                  {isSyncingReleases ? 'Syncing...' : 'Force Sync Releases'}
                 </span>
               </button>
 

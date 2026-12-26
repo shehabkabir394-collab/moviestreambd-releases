@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import {
   Check,
   Download,
-  ExternalLink,
   PauseCircle,
 } from 'lucide-react';
 import { Icon3D } from './Icons3D';
@@ -11,7 +10,6 @@ import {
   formatMegabytes,
   getDesktopTrackTag,
   getReleaseApkInfo,
-  PC_RELEASES_URL,
   type AppEdition,
   type AppRelease,
   type DesktopReleaseInfo,
@@ -25,6 +23,7 @@ interface PlatformDownloadSectionProps {
   desktopRelease: DesktopReleaseInfo;
   mobileDownloadHref?: string;
   tvDownloadHref?: string;
+  hasApiBackend?: boolean;
   downloadsPaused?: boolean;
   onSelectEdition: (edition: AppEdition) => void;
   onDownload: (trackTag: string, edition: AppEdition) => void;
@@ -41,6 +40,7 @@ export function PlatformDownloadSection({
   desktopRelease,
   mobileDownloadHref,
   tvDownloadHref,
+  hasApiBackend = false,
   downloadsPaused = false,
   onSelectEdition,
   onDownload,
@@ -87,8 +87,20 @@ export function PlatformDownloadSection({
   const tvFilename = getApkFilename(tvApk.latestUrl, tvRelease.tag, 'tv');
   const resolvedMobileHref = mobileDownloadHref || mobileApk.latestUrl;
   const resolvedTvHref = tvDownloadHref || tvApk.latestUrl;
-  const isDynamicMobile = resolvedMobileHref.includes('/api/download/latest');
-  const isDynamicTv = resolvedTvHref.includes('/api/download/latest');
+  const isDynamicMobile = resolvedMobileHref.includes('/api/download/');
+  const isDynamicTv = resolvedTvHref.includes('/api/download/');
+  const winSetupHref = hasApiBackend
+    ? './api/download/desktop?target=windows-setup'
+    : desktopRelease.windowsSetupUrl;
+  const winPortableHref = hasApiBackend
+    ? './api/download/desktop?target=windows-portable'
+    : desktopRelease.windowsPortableUrl;
+  const linuxDebHref = hasApiBackend
+    ? './api/download/desktop?target=linux-deb'
+    : desktopRelease.linuxDebUrl;
+  const linuxAppImageHref = hasApiBackend
+    ? './api/download/desktop?target=linux-appimage'
+    : desktopRelease.linuxAppImageUrl;
 
   const mobileRec = detectedPlatform === 'mobile';
   const tvRec = detectedPlatform === 'tv';
@@ -313,7 +325,7 @@ export function PlatformDownloadSection({
             ) : (
               <>
                 <a
-                  href={desktopRelease.windowsSetupUrl}
+                  href={winSetupHref}
                   onClick={() =>
                     onDesktopDownload(
                       getDesktopTrackTag(desktopRelease.version, 'win')
@@ -325,7 +337,7 @@ export function PlatformDownloadSection({
                   <span>{t.dl_win_setup_btn}</span>
                 </a>
                 <a
-                  href={desktopRelease.windowsPortableUrl}
+                  href={winPortableHref}
                   onClick={() =>
                     onDesktopDownload(
                       getDesktopTrackTag(desktopRelease.version, 'win')
@@ -396,7 +408,7 @@ export function PlatformDownloadSection({
             ) : (
               <>
                 <a
-                  href={desktopRelease.linuxDebUrl}
+                  href={linuxDebHref}
                   onClick={() =>
                     onDesktopDownload(
                       getDesktopTrackTag(desktopRelease.version, 'linux')
@@ -408,7 +420,7 @@ export function PlatformDownloadSection({
                   <span>{t.dl_linux_deb_btn}</span>
                 </a>
                 <a
-                  href={desktopRelease.linuxAppImageUrl}
+                  href={linuxAppImageHref}
                   onClick={() =>
                     onDesktopDownload(
                       getDesktopTrackTag(desktopRelease.version, 'linux')
@@ -423,39 +435,6 @@ export function PlatformDownloadSection({
           </div>
         </article>
       </div>
-
-      {/* Release Archive & Verification Strip */}
-      <article className="mt-3.5 flex flex-col gap-4 rounded-[22px] border border-white/[0.085] bg-[#121319] p-5 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3.5">
-          <Icon3D name="archive" size="lg" />
-          <div>
-            <div className="text-[1.02rem] font-extrabold text-white">
-              {t.dev_archive_t}
-            </div>
-            <div className="mt-0.5 text-[0.8rem] text-zinc-400">
-              {t.dev_archive_s} · {t.arc_b1} · {t.arc_b3}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2 shrink-0">
-          <a
-            href="#releases"
-            className="inline-flex items-center justify-center gap-2 rounded-[12px] border border-white/[0.16] bg-[#181a22] px-4 py-2.5 text-[0.82rem] font-bold text-white transition-colors hover:bg-[#232632]"
-          >
-            <span>{t.dl_archive_btn}</span>
-          </a>
-          <a
-            href={desktopRelease.htmlUrl || PC_RELEASES_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 rounded-[12px] border border-white/[0.085] bg-transparent px-4 py-2.5 text-[0.82rem] font-bold text-zinc-300 transition-colors hover:bg-white/[0.04] hover:text-white"
-          >
-            <span>PC Releases</span>
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
-        </div>
-      </article>
     </section>
   );
 }

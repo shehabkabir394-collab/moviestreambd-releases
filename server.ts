@@ -1188,6 +1188,93 @@ async function startServer() {
     }
   });
 
+  app.get('/api/download/release', async (req, res) => {
+    const edition = req.query.edition === 'tv' ? 'tv' : 'mobile';
+    const requestedTag =
+      typeof req.query.tag === 'string' ? req.query.tag.trim() : '';
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+
+    if (edition === 'tv' && !requestedTag && portalConfigState.tvApkOverrideUrl) {
+      res.redirect(302, portalConfigState.tvApkOverrideUrl);
+      return;
+    }
+
+    try {
+      let { releases, tvReleases } = await fetchLatestReleases(false);
+      let list = edition === 'tv' ? tvReleases : releases;
+      let target = requestedTag
+        ? list.find((r) => r.tag === requestedTag)
+        : list[0];
+
+      if (!target && requestedTag) {
+        const fresh = await fetchLatestReleases(true);
+        releases = fresh.releases;
+        tvReleases = fresh.tvReleases;
+        list = edition === 'tv' ? tvReleases : releases;
+        target = list.find((r) => r.tag === requestedTag) ?? list[0];
+      }
+
+      if (!target) {
+        res.redirect(302, LATEST_DIRECT_APK_URL);
+        return;
+      }
+
+      const targetUrl =
+        edition === 'tv'
+          ? target.tvVersionedApkUrl ||
+            target.tvLatestApkUrl ||
+            target.versionedApkUrl ||
+            target.latestApkUrl ||
+            LATEST_DIRECT_APK_URL
+          : target.versionedApkUrl ||
+            target.latestApkUrl ||
+            LATEST_DIRECT_APK_URL;
+
+      if (targetUrl.startsWith('./api/tv-apk')) {
+        res.redirect(302, targetUrl.replace(/^\./, ''));
+        return;
+      }
+
+      res.redirect(302, targetUrl);
+    } catch {
+      res.redirect(302, LATEST_DIRECT_APK_URL);
+    }
+  });
+
+  app.get('/api/download/desktop', async (req, res) => {
+    const target =
+      typeof req.query.target === 'string' ? req.query.target.trim() : '';
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+
+    const fallbackMap: Record<string, string> = {
+      'windows-setup': PC_WINDOWS_SETUP_URL,
+      'windows-portable': PC_WINDOWS_PORTABLE_URL,
+      'linux-deb': PC_LINUX_DEB_URL,
+      'linux-appimage': PC_LINUX_APPIMAGE_URL,
+    };
+
+    if (!(target in fallbackMap)) {
+      res.status(400).json({ ok: false, error: 'Invalid desktop target' });
+      return;
+    }
+
+    try {
+      const desktop = await fetchDesktopRelease(false);
+      const urlMap: Record<string, string> = {
+        'windows-setup': desktop.windowsSetupUrl || PC_WINDOWS_SETUP_URL,
+        'windows-portable':
+          desktop.windowsPortableUrl || PC_WINDOWS_PORTABLE_URL,
+        'linux-deb': desktop.linuxDebUrl || PC_LINUX_DEB_URL,
+        'linux-appimage': desktop.linuxAppImageUrl || PC_LINUX_APPIMAGE_URL,
+      };
+      res.redirect(302, urlMap[target]);
+    } catch {
+      res.redirect(302, fallbackMap[target]);
+    }
+  });
+
   app.get('/api/tv-apk', async (req, res) => {
     const tvRepo = getConfiguredTvRepo();
     const token = getConfiguredGitHubToken();
