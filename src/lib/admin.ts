@@ -1274,6 +1274,23 @@ export async function fetchPortalConfig(): Promise<PortalConfigData> {
   return apiConfig ?? cachedMeta.config;
 }
 
+const PORTAL_CONFIG_MIRROR_RETRY_MS = 10 * 60 * 1000;
+let portalConfigMirrorBlockedUntil = 0;
+
+function isPermissionDeniedError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+  const msg =
+    error instanceof Error
+      ? `${error.name} ${error.message}`
+      : String(error ?? '');
+  return /permission-denied|missing or insufficient permissions/i.test(
+    `${code} ${msg}`
+  );
+}
+
 async function savePortalConfigToFirestore(
   user: User,
   payload: {
@@ -1283,24 +1300,50 @@ async function savePortalConfigToFirestore(
     defaultEdition: AppEdition;
     downloadsPaused: boolean;
     tvApkOverrideUrl: string;
-  }
+  },
+  options?: { bestEffortMirror?: boolean }
 ): Promise<PortalConfigData> {
   const path = 'portal_config/settings';
+  const normalizedPayload = {
+    bannerEnabled: Boolean(payload.bannerEnabled),
+    bannerText: String(payload.bannerText || '').trim().slice(0, 240),
+    bannerTone: (
+      payload.bannerTone === 'warning' || payload.bannerTone === 'crimson'
+        ? payload.bannerTone
+        : 'info'
+    ) as BannerTone,
+    defaultEdition: (payload.defaultEdition === 'tv'
+      ? 'tv'
+      : 'mobile') as AppEdition,
+    downloadsPaused: Boolean(payload.downloadsPaused),
+    tvApkOverrideUrl: String(payload.tvApkOverrideUrl || '').trim().slice(0, 500),
+  };
+
   try {
     await setDoc(doc(db, 'portal_config', 'settings'), {
-      ...payload,
+      ...normalizedPayload,
       updatedAt: serverTimestamp(),
       updatedBy: user.uid,
     });
+    portalConfigMirrorBlockedUntil = 0;
     clearProjectQuotaBlocked();
     return normalizePortalConfig({
-      ...payload,
+      ...normalizedPayload,
       updatedAtMs: Date.now(),
       updatedBy: user.uid,
     });
   } catch (error) {
     if (isQuotaExceededError(error)) {
       markProjectQuotaBlocked();
+    }
+    if (options?.bestEffortMirror && isPermissionDeniedError(error)) {
+      portalConfigMirrorBlockedUntil =
+        Date.now() + PORTAL_CONFIG_MIRROR_RETRY_MS;
+      return normalizePortalConfig({
+        ...normalizedPayload,
+        updatedAtMs: Date.now(),
+        updatedBy: user.uid,
+      });
     }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -1367,8 +1410,13 @@ export async function savePortalConfig(input: {
       const saved = normalizePortalConfig(payload.config);
       writeCachedPortalConfig(saved);
 
-      if (!isProjectQuotaBlocked()) {
-        void savePortalConfigToFirestore(user, requestBody).catch(() => {});
+      if (
+        !isProjectQuotaBlocked() &&
+        Date.now() >= portalConfigMirrorBlockedUntil
+      ) {
+        void savePortalConfigToFirestore(user, requestBody, {
+          bestEffortMirror: true,
+        }).catch(() => {});
       }
 
       return saved;

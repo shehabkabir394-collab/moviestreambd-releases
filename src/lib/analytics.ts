@@ -204,6 +204,66 @@ function generateEventId(): string {
   return sanitizeId(`evt_${randomPart}`, 64);
 }
 
+const VALID_PLATFORMS: readonly ClientPlatform[] = [
+  'Android',
+  'iOS',
+  'Windows',
+  'macOS',
+  'Linux',
+  'Other',
+];
+
+const VALID_DOWNLOAD_SOURCES: readonly DownloadSource[] = [
+  'hero',
+  'navbar',
+  'release_details',
+];
+
+function toNonNegativeInt(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.trunc(n);
+}
+
+function normalizePlatform(platform: ClientPlatform): ClientPlatform {
+  return VALID_PLATFORMS.includes(platform) ? platform : 'Other';
+}
+
+function normalizeDownloadSource(source: DownloadSource): DownloadSource {
+  return VALID_DOWNLOAD_SOURCES.includes(source) ? source : 'hero';
+}
+
+function isTransientTransactionError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+  const msg =
+    error instanceof Error
+      ? `${error.name} ${error.message}`
+      : String(error ?? '');
+  return /aborted|failed-precondition|permission-denied|insufficient permissions|too much contention/i.test(
+    `${code} ${msg}`
+  );
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+let analyticsWriteQueue: Promise<void> = Promise.resolve();
+
+function enqueueAnalyticsWrite<T>(operation: () => Promise<T>): Promise<T> {
+  const next = analyticsWriteQueue.then(operation, operation);
+  analyticsWriteQueue = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
 let heartbeatInFlight: Promise<void> | null = null;
 
 export async function registerDeviceHeartbeat(force = false): Promise<void> {
@@ -233,7 +293,7 @@ export async function registerDeviceHeartbeat(force = false): Promise<void> {
   }
 
   const deviceId = getOrCreateDeviceId();
-  const platform = detectPlatform();
+  const platform = normalizePlatform(detectPlatform());
 
   const runHeartbeat = async (): Promise<void> => {
     try {
@@ -280,8 +340,12 @@ export async function registerDeviceHeartbeat(force = false): Promise<void> {
               updatedAt: serverTimestamp(),
             });
           } else {
-            const prevDownloads = Number(overviewSnap.data()?.totalDownloads ?? 0);
-            const prevDevices = Number(overviewSnap.data()?.uniqueDevices ?? 0);
+            const prevDownloads = toNonNegativeInt(
+              overviewSnap.data()?.totalDownloads
+            );
+            const prevDevices = toNonNegativeInt(
+              overviewSnap.data()?.uniqueDevices
+            );
             tx.update(overviewRef, {
               totalDownloads: prevDownloads,
               uniqueDevices: prevDevices + 1,
@@ -300,9 +364,13 @@ export async function registerDeviceHeartbeat(force = false): Promise<void> {
               updatedAt: serverTimestamp(),
             });
           } else {
-            const prevDownloads = Number(dailySnap.data()?.downloads ?? 0);
-            const prevNew = Number(dailySnap.data()?.newDevices ?? 0);
-            const prevActive = Number(dailySnap.data()?.activeDevices ?? 0);
+            const prevDownloads = toNonNegativeInt(
+              dailySnap.data()?.downloads
+            );
+            const prevNew = toNonNegativeInt(dailySnap.data()?.newDevices);
+            const prevActive = toNonNegativeInt(
+              dailySnap.data()?.activeDevices
+            );
             tx.update(dailyRef, {
               downloads: prevDownloads,
               newDevices: prevNew + (isNewDevice ? 1 : 0),
@@ -328,7 +396,7 @@ export async function registerDeviceHeartbeat(force = false): Promise<void> {
     }
   };
 
-  const task = runHeartbeat().finally(() => {
+  const task = enqueueAnalyticsWrite(runHeartbeat).finally(() => {
     if (heartbeatInFlight === task) {
       heartbeatInFlight = null;
     }
@@ -342,14 +410,19 @@ export async function recordApkDownload(
   rawTag: string,
   source: DownloadSource
 ): Promise<void> {
+  if (isProjectQuotaBlocked()) {
+    return;
+  }
+
   const releaseTag = normalizeReleaseTag(rawTag);
   const releaseId = sanitizeReleaseId(releaseTag);
   const deviceId = getOrCreateDeviceId();
   const eventId = generateEventId();
-  const platform = detectPlatform();
+  const platform = normalizePlatform(detectPlatform());
+  const safeSource = normalizeDownloadSource(source);
   const todayKey = getTodayDateKey();
 
-  try {
+  const runDownloadTransaction = async (): Promise<void> => {
     const overviewRef = doc(primaryDb, 'analytics', 'overview');
     const dailyRef = doc(primaryDb, 'daily_stats', todayKey);
     const releaseRef = doc(primaryDb, 'release_stats', releaseId);
@@ -378,8 +451,12 @@ export async function recordApkDownload(
           updatedAt: serverTimestamp(),
         });
       } else {
-        const prevDownloads = Number(overviewSnap.data()?.totalDownloads ?? 0);
-        const prevDevices = Number(overviewSnap.data()?.uniqueDevices ?? 0);
+        const prevDownloads = toNonNegativeInt(
+          overviewSnap.data()?.totalDownloads
+        );
+        const prevDevices = toNonNegativeInt(
+          overviewSnap.data()?.uniqueDevices
+        );
         tx.update(overviewRef, {
           totalDownloads: prevDownloads + 1,
           uniqueDevices: prevDevices + (isNewDevice ? 1 : 0),
@@ -396,9 +473,9 @@ export async function recordApkDownload(
           updatedAt: serverTimestamp(),
         });
       } else {
-        const prevDownloads = Number(dailySnap.data()?.downloads ?? 0);
-        const prevNew = Number(dailySnap.data()?.newDevices ?? 0);
-        const prevActive = Number(dailySnap.data()?.activeDevices ?? 0);
+        const prevDownloads = toNonNegativeInt(dailySnap.data()?.downloads);
+        const prevNew = toNonNegativeInt(dailySnap.data()?.newDevices);
+        const prevActive = toNonNegativeInt(dailySnap.data()?.activeDevices);
         tx.update(dailyRef, {
           downloads: prevDownloads + 1,
           newDevices: prevNew + (isNewDevice ? 1 : 0),
@@ -414,7 +491,9 @@ export async function recordApkDownload(
           lastDownloadedAt: serverTimestamp(),
         });
       } else {
-        const prevReleaseDownloads = Number(releaseSnap.data()?.downloads ?? 0);
+        const prevReleaseDownloads = toNonNegativeInt(
+          releaseSnap.data()?.downloads
+        );
         tx.update(releaseRef, {
           downloads: prevReleaseDownloads + 1,
           lastDownloadedAt: serverTimestamp(),
@@ -432,8 +511,8 @@ export async function recordApkDownload(
           lastSeenAt: serverTimestamp(),
         });
       } else {
-        const prevDeviceDownloads = Number(
-          deviceSnap.data()?.downloadCount ?? 0
+        const prevDeviceDownloads = toNonNegativeInt(
+          deviceSnap.data()?.downloadCount
         );
         tx.update(deviceRef, {
           platform,
@@ -449,24 +528,47 @@ export async function recordApkDownload(
         deviceId,
         releaseTag,
         platform,
-        source,
+        source: safeSource,
         createdAt: serverTimestamp(),
       });
     });
+  };
 
-    clearProjectQuotaBlocked();
-    try {
-      localStorage.setItem(HEARTBEAT_STORAGE_KEY, String(Date.now()));
-      localStorage.setItem(HEARTBEAT_DATE_STORAGE_KEY, todayKey);
-    } catch {
-      // Ignore storage errors
+  return enqueueAnalyticsWrite(async () => {
+    const maxAttempts = 2;
+    let lastError: unknown;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        await runDownloadTransaction();
+        clearProjectQuotaBlocked();
+        try {
+          localStorage.setItem(HEARTBEAT_STORAGE_KEY, String(Date.now()));
+          localStorage.setItem(HEARTBEAT_DATE_STORAGE_KEY, todayKey);
+        } catch {
+          // Ignore storage errors
+        }
+        return;
+      } catch (error) {
+        lastError = error;
+        if (isQuotaExceededError(error)) {
+          markProjectQuotaBlocked();
+          break;
+        }
+        if (attempt < maxAttempts && isTransientTransactionError(error)) {
+          await waitMs(250 + Math.floor(Math.random() * 200));
+          continue;
+        }
+        break;
+      }
     }
-  } catch (error) {
-    if (isQuotaExceededError(error)) {
-      markProjectQuotaBlocked();
-    }
-    handleFirestoreError(error, OperationType.WRITE, `download_events/${eventId}`);
-  }
+
+    handleFirestoreError(
+      lastError,
+      OperationType.WRITE,
+      `download_events/${eventId}`
+    );
+  });
 }
 
 export async function fetchOverviewAndDailyStats(dateKey: string): Promise<{
