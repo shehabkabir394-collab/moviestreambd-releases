@@ -136,6 +136,20 @@ export interface PortalCopy {
   toast_copied: string;
   downloads_paused: string;
   stage_labels: string[];
+  ny_greeting: string;
+  ny_year: string;
+  ny_countdown_label: string;
+  ny_arrived: string;
+  ny_days: string;
+  ny_hours: string;
+  ny_mins: string;
+  ny_secs: string;
+  ny_spotlight_kicker: string;
+  ny_spotlight_title: string;
+  ny_spotlight_sub: string;
+  ny_spotlight_cta: string;
+  ny_celebrate_btn: string;
+  ny_download_edition: string;
 }
 
 export const PORTAL_I18N: Record<PortalLang, PortalCopy> = {
@@ -147,11 +161,11 @@ export const PORTAL_I18N: Record<PortalLang, PortalCopy> = {
     nav_guide: 'Guide',
     nav_reviews: 'Reviews',
     nav_faq: 'FAQ',
-    status_base: 'Official Release · Android, TV, Windows & Linux',
-    hero_title_top: 'Your Pocket Cinema.',
-    hero_title_accent: 'Built for Speed.',
+    status_base: 'New Year 2027 Edition · Official Release',
+    hero_title_top: 'Cinema for the',
+    hero_title_accent: 'New Year 2027.',
     hero_sub:
-      'Watch Bangla Natok, Chorki, Hoichoi, Bongo, Hollywood, K-Drama, Anime & Live Sports in crisp 1080p/4K with Offline Saves and JSON Library Backup.',
+      'Step into 2027 with Bangla Natok, Chorki, Hoichoi, Bongo, Hollywood, K-Drama, Anime & Live Sports in 1080p/4K — ad-free with Offline Vault and JSON Backup.',
     dl_for: 'Download Official APK',
     android_label: 'Android Mobile',
     tv_label: 'Android TV',
@@ -284,6 +298,21 @@ export const PORTAL_I18N: Record<PortalLang, PortalCopy> = {
     toast_copied: 'TV APK link copied! Paste in Downloader app.',
     downloads_paused: 'Downloads Temporarily Paused',
     stage_labels: ['Home', 'Trending', 'A–Z Grid', 'Dubbed', 'Offline', 'Library'],
+    ny_greeting: 'Happy New Year',
+    ny_year: '2027',
+    ny_countdown_label: 'Midnight Premiere Countdown',
+    ny_arrived: 'Welcome to 2027 — Happy New Year',
+    ny_days: 'Days',
+    ny_hours: 'Hours',
+    ny_mins: 'Min',
+    ny_secs: 'Sec',
+    ny_spotlight_kicker: 'New Year 2027 Showcase',
+    ny_spotlight_title: 'Every screen, dressed for midnight cinema.',
+    ny_spotlight_sub:
+      'Start the new year with a faster Android player, dedicated Leanback TV build, and native Windows & Linux desktop editions — completely free.',
+    ny_spotlight_cta: 'Explore All Platforms',
+    ny_celebrate_btn: 'Fireworks',
+    ny_download_edition: 'Official signed builds · 2027 Edition',
   },
   bn: {
     nav_trailer: 'ট্রেইলার',
@@ -293,11 +322,11 @@ export const PORTAL_I18N: Record<PortalLang, PortalCopy> = {
     nav_guide: 'গাইড',
     nav_reviews: 'রিভিউ',
     nav_faq: 'প্রশ্নোত্তর',
-    status_base: 'অফিশিয়াল রিলিজ · Android, TV, Windows ও Linux',
-    hero_title_top: 'আপনার পকেট সিনেমা।',
-    hero_title_accent: 'দ্রুত, ঝকঝকে ও ফ্রি।',
+    status_base: 'নববর্ষ ২০২৭ সংস্করণ · অফিশিয়াল রিলিজ',
+    hero_title_top: 'নতুন বছরের সিনেমা,',
+    hero_title_accent: 'শুভ নববর্ষ ২০২৭।',
     hero_sub:
-      'বাংলা নাটক, Chorki, Hoichoi, Bongo, হলিউড, কে-ড্রামা, অ্যানিমে ও লাইভ স্পোর্টস দেখুন 1080p/4K-তে—অফলাইন সেভ ও JSON ব্যাকআপসহ।',
+      '২০২৭ শুরু করুন বাংলা নাটক, Chorki, Hoichoi, Bongo, হলিউড, কে-ড্রামা, অ্যানিমে ও লাইভ স্পোর্টসের সাথে—1080p/4K, অ্যাড-ফ্রি ও অফলাইন ব্যাকআপসহ।',
     dl_for: 'অফিশিয়াল APK ডাউনলোড',
     android_label: 'Android মোবাইল',
     tv_label: 'Android TV',
@@ -430,5 +459,20 @@ export const PORTAL_I18N: Record<PortalLang, PortalCopy> = {
     toast_copied: 'TV APK লিংক কপি হয়েছে! Downloader অ্যাপে পেস্ট করুন।',
     downloads_paused: 'ডাউনলোড সাময়িকভাবে বন্ধ আছে',
     stage_labels: ['হোম', 'ট্রেন্ডিং', 'A–Z গ্রিড', 'ডাবড', 'অফলাইন', 'লাইব্রেরি'],
+    ny_greeting: 'শুভ নববর্ষ',
+    ny_year: '২০২৭',
+    ny_countdown_label: 'নববর্ষ ২০২৭ কাউন্টডাউন',
+    ny_arrived: 'স্বাগতম ২০২৭ — শুভ নববর্ষ!',
+    ny_days: 'দিন',
+    ny_hours: 'ঘণ্টা',
+    ny_mins: 'মিনিট',
+    ny_secs: 'সেকেন্ড',
+    ny_spotlight_kicker: 'নববর্ষ ২০২৭ বিশেষ আয়োজন',
+    ny_spotlight_title: 'প্রতিটি স্ক্রিনে নতুন বছরের সিনেমা প্রিমিয়ার।',
+    ny_spotlight_sub:
+      'নতুন বছর শুরু করুন আরও দ্রুত Android প্লেয়ার, আলাদা Android TV Leanback ভার্সন এবং Windows ও Linux ডেস্কটপ অ্যাপ দিয়ে—সম্পূর্ণ ফ্রি।',
+    ny_spotlight_cta: 'সব প্ল্যাটফর্ম দেখুন',
+    ny_celebrate_btn: 'আতশবাজি',
+    ny_download_edition: 'অফিশিয়াল সাইনড বিল্ড · ২০২৭ সংস্করণ',
   },
 };

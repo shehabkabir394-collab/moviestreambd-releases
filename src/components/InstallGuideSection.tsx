@@ -33,7 +33,7 @@ export function InstallGuideSection({
   }, [edition]);
 
   const renderCommand = (cmd: string) => (
-    <div className="mt-2 flex flex-col gap-2 rounded-[10px] border border-white/[0.1] bg-[#060608] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mt-2 flex flex-col gap-2 rounded-[10px] border border-[#E8C882]/15 bg-[#07070b] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
       <code className="min-w-0 break-all font-mono text-[0.75rem] leading-relaxed text-zinc-200 sm:break-normal sm:whitespace-pre-wrap">
         {cmd}
       </code>
@@ -41,7 +41,7 @@ export function InstallGuideSection({
         <button
           type="button"
           onClick={() => onCopyCommand(cmd)}
-          className="inline-flex shrink-0 self-start items-center gap-1 rounded-[7px] border border-white/[0.12] bg-[#181a22] px-2.5 py-1.5 text-[0.72rem] font-bold text-zinc-300 transition-colors hover:border-white/25 hover:text-white sm:self-center"
+          className="inline-flex shrink-0 self-start items-center gap-1 rounded-[7px] border border-white/[0.12] bg-[#171923] px-2.5 py-1.5 text-[0.72rem] font-bold text-zinc-300 transition-colors hover:border-[#E8C882]/40 hover:text-[#F4DFB0] sm:self-center"
         >
           <Copy className="h-3 w-3" aria-hidden="true" />
           <span>{t.copy_cmd}</span>
@@ -215,19 +215,19 @@ export function InstallGuideSection({
   ];
 
   return (
-    <section id="guide" className="scroll-mt-[72px] pt-2 pb-14">
-      <div className="mb-5 flex flex-col gap-2">
+    <section id="guide" className="scroll-mt-[76px] pt-2 pb-16">
+      <div className="mb-6 flex flex-col gap-2">
         <div className="cn-kicker">{t.guide_eyebrow}</div>
-        <h2 className="font-display text-[clamp(1.55rem,4.5vw,2.15rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
+        <h2 className="font-display text-balance text-[clamp(1.55rem,4.5vw,2.2rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
           {t.guide_title}
         </h2>
       </div>
 
-      <div className="rounded-[22px] border border-white/[0.085] bg-[#121319] p-5">
+      <div className="rounded-[22px] border border-[#E8C882]/14 bg-[#11121a] p-5 sm:p-6">
         <div
           role="tablist"
           aria-label="Installation platform"
-          className="mb-5 grid w-full grid-cols-2 gap-1.5 rounded-[13px] border border-white/[0.085] bg-[#060608] p-1 sm:inline-flex sm:w-auto sm:flex-wrap"
+          className="mb-5 grid w-full grid-cols-2 gap-1.5 rounded-[13px] border border-[#E8C882]/20 bg-[#07070b] p-1 sm:inline-flex sm:w-auto sm:flex-wrap"
         >
           {tabs.map((item) => (
             <button
@@ -236,7 +236,7 @@ export function InstallGuideSection({
               onClick={() => setTab(item.id)}
               className={`rounded-[9px] px-3.5 py-2 text-center text-[0.82rem] font-bold transition-colors sm:px-4 ${
                 tab === item.id
-                  ? 'bg-[#e50914] text-white'
+                  ? 'bg-[#E8C882] text-[#0b0a07]'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -251,7 +251,7 @@ export function InstallGuideSection({
               key={`${tab}-${idx}`}
               className="flex items-start gap-3 text-[0.9rem] text-zinc-400"
             >
-              <span className="mt-0.5 grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[8px] border border-[#ff293b]/35 bg-[#e50914]/[0.14] font-mono text-[0.78rem] font-extrabold text-[#ff808b] tabular-nums">
+              <span className="mt-0.5 grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[8px] border border-[#E8C882]/35 bg-[#E8C882]/[0.1] font-mono text-[0.78rem] font-extrabold text-[#F4DFB0] tabular-nums">
                 {idx + 1}
               </span>
               <div className="min-w-0 flex-1 leading-relaxed [&_strong]:text-white">

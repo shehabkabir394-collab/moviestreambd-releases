@@ -44,10 +44,10 @@ export function FaqSection({ lang }: FaqSectionProps) {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (
-    <section id="faq" className="scroll-mt-[72px] pt-2 pb-14">
-      <div className="mb-5 flex flex-col gap-2">
+    <section id="faq" className="scroll-mt-[76px] pt-2 pb-16">
+      <div className="mb-6 flex flex-col gap-2">
         <div className="cn-kicker">{t.faq_eyebrow}</div>
-        <h2 className="font-display text-[clamp(1.55rem,4.5vw,2.15rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
+        <h2 className="font-display text-balance text-[clamp(1.55rem,4.5vw,2.2rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
           {t.faq_title}
         </h2>
       </div>
@@ -58,8 +58,10 @@ export function FaqSection({ lang }: FaqSectionProps) {
           return (
             <div
               key={item.qEn}
-              className={`overflow-hidden rounded-[16px] border bg-[#121319] transition-colors ${
-                isOpen ? 'border-white/[0.16]' : 'border-white/[0.085]'
+              className={`overflow-hidden rounded-[16px] border bg-[#11121a] transition-colors ${
+                isOpen
+                  ? 'border-[#E8C882]/30'
+                  : 'border-white/[0.085] hover:border-[#E8C882]/20'
               }`}
             >
               <button
@@ -71,7 +73,7 @@ export function FaqSection({ lang }: FaqSectionProps) {
                 <span>{lang === 'bn' ? item.qBn : item.qEn}</span>
                 <ChevronDown
                   className={`h-[18px] w-[18px] shrink-0 transition-transform duration-150 ${
-                    isOpen ? 'rotate-180 text-[#ff293b]' : 'text-zinc-400'
+                    isOpen ? 'rotate-180 text-[#E8C882]' : 'text-zinc-400'
                   }`}
                   aria-hidden="true"
                 />

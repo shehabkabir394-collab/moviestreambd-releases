@@ -43,8 +43,8 @@ export function MovieStreamLogoMark({
         width="58.5"
         height="58.5"
         rx="15.25"
-        stroke="#FFA8B0"
-        strokeOpacity="0.32"
+        stroke="#E8C882"
+        strokeOpacity="0.48"
         strokeWidth="1.5"
       />
       <rect x="4" y="4" width="56" height="28" rx="14" fill={`url(#${shineId})`} />

@@ -5,9 +5,13 @@ import {
   Megaphone,
   PauseCircle,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
+import heroStage2027Img from './assets/images/ny2027_hero_cinema_stage_1798563470957.jpg';
 import { Navbar } from './components/Navbar';
 import { Icon3D } from './components/Icons3D';
+import { NewYearFireworks } from './components/NewYearFireworks';
+import { NewYearSpotlight } from './components/NewYearSpotlight';
 import { MotionPromoSection } from './components/MotionPromoSection';
 import { ScreenshotShowcase } from './components/ScreenshotShowcase';
 import { FeaturesBentoSection } from './components/FeaturesBentoSection';
@@ -190,6 +194,24 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<string>('');
   const [toastVisible, setToastVisible] = useState<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
+  const [fireworkBurst, setFireworkBurst] = useState<number>(0);
+  const [countdown, setCountdown] = useState<{
+    arrived: boolean;
+    days: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+  }>(() => {
+    const target = new Date(2027, 0, 1, 0, 0, 0).getTime();
+    const diff = Math.max(0, target - Date.now());
+    return {
+      arrived: diff === 0,
+      days: Math.floor(diff / 86_400_000),
+      hours: Math.floor((diff % 86_400_000) / 3_600_000),
+      minutes: Math.floor((diff % 3_600_000) / 60_000),
+      seconds: Math.floor((diff % 60_000) / 1000),
+    };
+  });
 
   const [stickyVisible, setStickyVisible] = useState<boolean>(false);
   const heroActionRef = useRef<HTMLDivElement>(null);
@@ -261,6 +283,22 @@ export default function App() {
       document.documentElement.lang = lang;
     }
   }, [lang]);
+
+  useEffect(() => {
+    const target = new Date(2027, 0, 1, 0, 0, 0).getTime();
+    const update = () => {
+      const diff = Math.max(0, target - Date.now());
+      setCountdown({
+        arrived: diff === 0,
+        days: Math.floor(diff / 86_400_000),
+        hours: Math.floor((diff % 86_400_000) / 3_600_000),
+        minutes: Math.floor((diff % 3_600_000) / 60_000),
+        seconds: Math.floor((diff % 60_000) / 1000),
+      });
+    };
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -1129,7 +1167,7 @@ export default function App() {
   const currentHeroSlide = PREVIEW_SLIDES[heroSlideIdx] ?? PREVIEW_SLIDES[0];
 
   return (
-    <div id="top" className="min-h-screen text-zinc-100">
+    <div id="top" className="min-h-screen overflow-x-clip text-zinc-100">
       <Navbar
         latestTag={latestMobileRelease.tag}
         lang={lang}
@@ -1163,398 +1201,523 @@ export default function App() {
           />
         </main>
       ) : (
-        <main className="mx-auto max-w-[1080px] px-[18px]">
+        <main>
           {portalConfig.bannerEnabled && portalConfig.bannerText ? (
-            <div
-              role="status"
-              className={`mt-5 flex items-center gap-3 rounded-[14px] border px-4 py-3 text-xs sm:text-sm font-medium ${bannerToneClasses}`}
-            >
-              <Megaphone className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{portalConfig.bannerText}</span>
+            <div className="mx-auto max-w-[1180px] px-5 sm:px-7 pt-5">
+              <div
+                role="status"
+                className={`flex items-center gap-3 rounded-[14px] border px-4 py-3 text-xs sm:text-sm font-medium ${bannerToneClasses}`}
+              >
+                <Megaphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{portalConfig.bannerText}</span>
+              </div>
             </div>
           ) : null}
 
-          {/* HERO SPOTLIGHT — Asymmetric Cinema Stage */}
+          {/* HERO SPOTLIGHT — Midnight Premiere 2027 */}
           <section
             id="home"
-            className="grid grid-cols-1 items-center gap-8 py-9 md:grid-cols-[1.15fr_0.85fr] md:gap-11 md:py-14"
+            className="relative overflow-hidden border-b border-[#E8C882]/14 bg-[#07070b]"
           >
-            <div className="flex flex-col items-start">
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/[0.16] bg-[#121319] px-3.5 py-1.5 text-[0.78rem] font-semibold text-zinc-200">
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 rounded-full bg-[#22c55e]"
-                />
-                <span>
-                  {t.status_base} · {latestMobileRelease.tag}
-                </span>
-              </div>
+            <img
+              src={heroStage2027Img}
+              alt="New Year 2027 champagne gold fireworks over midnight skyline"
+              referrerPolicy="no-referrer"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-85"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#07070b] via-[#07070b]/[0.86] to-[#07070b]/[0.28]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#07070b] via-transparent to-[#07070b]/45"
+            />
+            <NewYearFireworks burstNonce={fireworkBurst} />
 
-              <h1 className="mb-4 font-display text-[clamp(2.15rem,6.2vw,3.55rem)] font-extrabold leading-[1.08] tracking-[-0.035em] text-white text-balance">
-                {t.hero_title_top}
-                <br />
-                <span className="text-[#ff293b]">{t.hero_title_accent}</span>
-              </h1>
-
-              <p className="mb-6 max-w-[520px] text-[0.98rem] leading-[1.62] text-zinc-400">
-                {t.hero_sub}
-              </p>
-
-              <div
-                ref={heroActionRef}
-                id="heroActionBlock"
-                className="mb-4 flex w-full max-w-[470px] flex-col gap-2.5"
-              >
-                {portalConfig.downloadsPaused ? (
-                  <span className="inline-flex w-full items-center justify-center gap-2 rounded-[16px] border border-amber-500/30 bg-amber-500/10 px-4.5 py-4 text-sm font-bold text-amber-200">
-                    <PauseCircle className="h-4 w-4" aria-hidden="true" />
-                    <span>{t.downloads_paused}</span>
+            <div className="relative z-[2] mx-auto grid max-w-[1180px] grid-cols-1 items-center gap-10 px-5 pt-10 pb-12 sm:px-7 md:grid-cols-[1.18fr_0.82fr] md:gap-12 md:pt-16 md:pb-16">
+              <div className="flex flex-col items-start">
+                {/* Clean unboxed editorial kicker */}
+                <div className="mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.82rem] font-medium text-[#E8C882]">
+                  <span>{t.status_base}</span>
+                  <span aria-hidden="true" className="text-[#E8C882]/45">
+                    ·
                   </span>
-                ) : (
-                  <a
-                    href={autoLatestMobileHref}
-                    download={isDynamicMobileHref ? undefined : mobileFilename}
-                    onClick={() => {
-                      handleTrackDownload(latestMobileApk.trackTag, 'hero');
-                      void syncReleases(true);
-                    }}
-                    className="flex w-full items-center justify-between gap-3.5 rounded-[16px] border border-[#ffa0a8]/35 bg-gradient-to-br from-[#ff293b] via-[#e50914] to-[#b80610] px-[18px] py-[15px] text-white shadow-[0_10px_26px_-10px_rgba(229,9,20,0.65)] transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:scale-[0.985]"
-                  >
-                    <span className="flex min-w-0 items-center gap-3.5">
-                      <Icon3D name="android" size="md" className="ring-white/30 shadow-[0_8px_18px_-4px_rgba(0,0,0,0.45)]" />
-                      <span>
-                        <span className="block text-[0.73rem] font-semibold leading-tight text-white/85">
-                          {t.dl_for}
-                        </span>
-                        <span className="block text-[1.08rem] font-extrabold leading-tight tracking-[-0.01em] text-white">
-                          {t.android_label}
-                        </span>
-                      </span>
-                    </span>
-                    <span className="shrink-0 whitespace-nowrap rounded-full border border-white/[0.18] bg-black/30 px-2.5 py-1 font-mono text-[0.72rem] font-bold text-white tabular-nums">
-                      {mobileSize}
-                    </span>
-                  </a>
-                )}
+                  <span className="font-mono text-zinc-300 tabular-nums">
+                    {latestMobileRelease.tag}
+                  </span>
+                </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <a
-                    href={autoLatestTvHref}
-                    download={isDynamicTvHref ? undefined : tvFilename}
-                    onClick={() => {
-                      setEdition('tv');
-                      handleTrackDownload(latestTvApk.trackTag, 'hero');
-                      void syncReleases(true);
-                    }}
-                    className="flex items-center gap-2.5 rounded-[13px] border border-white/[0.16] bg-[#121319] px-3 py-2.5 text-white transition-colors hover:border-sky-400/35 hover:bg-[#181a22]"
-                  >
-                    <Icon3D name="tv" size="sm" />
-                    <span className="min-w-0">
-                      <span className="block truncate text-[0.86rem] font-bold leading-tight">
-                        {t.tv_label}
+                <h1 className="mb-4 max-w-[600px] font-display text-[clamp(2.35rem,5.2vw,3.9rem)] font-bold leading-[1.06] tracking-[-0.03em] text-white text-balance">
+                  {t.hero_title_top}
+                  <br />
+                  <span className="font-serif-display italic font-semibold gold-text">
+                    {t.hero_title_accent}
+                  </span>
+                </h1>
+
+                <p className="mb-6 max-w-[520px] text-[0.98rem] leading-[1.66] text-zinc-300">
+                  {t.hero_sub}
+                </p>
+
+                {/* Live New Year 2027 Countdown Strip */}
+                <div className="mb-7 flex w-full max-w-[490px] flex-wrap items-center justify-between gap-4 border-y border-[#E8C882]/18 py-3.5">
+                  {countdown.arrived ? (
+                    <div className="font-serif-display text-lg italic text-[#F4DFB0]">
+                      {t.ny_arrived}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[0.72rem] font-medium text-[#E8C882]/85">
+                        {t.ny_countdown_label}
                       </span>
-                      <span className="mt-0.5 block font-mono text-[0.71rem] leading-tight text-zinc-400 tabular-nums">
-                        {t.tv_sub} · {tvSize}
-                      </span>
-                    </span>
-                  </a>
+                      <div className="flex items-baseline gap-3 sm:gap-4 tabular-nums">
+                        <span className="flex items-baseline gap-1">
+                          <span className="font-mono text-[1.15rem] font-semibold text-white">
+                            {String(countdown.days).padStart(2, '0')}
+                          </span>
+                          <span className="text-[0.72rem] text-zinc-400">
+                            {t.ny_days}
+                          </span>
+                        </span>
+                        <span aria-hidden="true" className="text-zinc-600">
+                          :
+                        </span>
+                        <span className="flex items-baseline gap-1">
+                          <span className="font-mono text-[1.15rem] font-semibold text-white">
+                            {String(countdown.hours).padStart(2, '0')}
+                          </span>
+                          <span className="text-[0.72rem] text-zinc-400">
+                            {t.ny_hours}
+                          </span>
+                        </span>
+                        <span aria-hidden="true" className="text-zinc-600">
+                          :
+                        </span>
+                        <span className="flex items-baseline gap-1">
+                          <span className="font-mono text-[1.15rem] font-semibold text-white">
+                            {String(countdown.minutes).padStart(2, '0')}
+                          </span>
+                          <span className="text-[0.72rem] text-zinc-400">
+                            {t.ny_mins}
+                          </span>
+                        </span>
+                        <span aria-hidden="true" className="text-zinc-600">
+                          :
+                        </span>
+                        <span className="flex items-baseline gap-1">
+                          <span className="font-mono text-[1.15rem] font-semibold text-[#E8C882]">
+                            {String(countdown.seconds).padStart(2, '0')}
+                          </span>
+                          <span className="text-[0.72rem] text-zinc-400">
+                            {t.ny_secs}
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
                   <button
                     type="button"
-                    onClick={() => void handleCopyTvLink()}
-                    className="flex items-center gap-2.5 rounded-[13px] border border-white/[0.16] bg-[#121319] px-3 py-2.5 text-left text-white transition-colors hover:border-fuchsia-400/35 hover:bg-[#181a22]"
+                    onClick={() => setFireworkBurst((n) => n + 1)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E8C882]/35 bg-[#E8C882]/10 px-3.5 py-2 text-[0.76rem] font-semibold text-[#F4DFB0] transition-colors duration-150 hover:bg-[#E8C882]/20 whitespace-nowrap shrink-0"
                   >
-                    <Icon3D name="link" size="sm" />
-                    <span className="min-w-0">
-                      <span className="block truncate text-[0.86rem] font-bold leading-tight">
-                        {t.copy_tv_short}
-                      </span>
-                      <span className="mt-0.5 block truncate text-[0.71rem] leading-tight text-zinc-400">
-                        {t.copy_tv_meta}
-                      </span>
-                    </span>
+                    <Sparkles className="h-3.5 w-3.5 text-[#E8C882]" aria-hidden="true" />
+                    <span>{t.ny_celebrate_btn}</span>
                   </button>
                 </div>
 
-                {!portalConfig.downloadsPaused ? (
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <a
-                      href={
-                        hasApiBackend
-                          ? './api/download/desktop?target=windows-setup'
-                          : desktopRelease.windowsSetupUrl
-                      }
-                      onClick={() =>
-                        handleTrackDownload(
-                          getDesktopTrackTag(desktopRelease.version, 'win'),
-                          'hero'
-                        )
-                      }
-                      className="flex items-center gap-2.5 rounded-[13px] border border-white/[0.14] bg-[#121319] px-3 py-2.5 text-white transition-colors hover:border-blue-400/35 hover:bg-[#181a22]"
-                    >
-                      <Icon3D name="windows" size="sm" />
-                      <span className="min-w-0">
-                        <span className="block truncate text-[0.84rem] font-bold leading-tight">
-                          {t.win_label}
-                        </span>
-                        <span className="mt-0.5 block truncate font-mono text-[0.7rem] leading-tight text-zinc-400 tabular-nums">
-                          {t.win_sub} · {formatMegabytes(desktopRelease.windowsSetupSizeBytes)}
-                        </span>
-                      </span>
-                    </a>
-
-                    <a
-                      href={
-                        hasApiBackend
-                          ? './api/download/desktop?target=linux-deb'
-                          : desktopRelease.linuxDebUrl
-                      }
-                      onClick={() =>
-                        handleTrackDownload(
-                          getDesktopTrackTag(desktopRelease.version, 'linux'),
-                          'hero'
-                        )
-                      }
-                      className="flex items-center gap-2.5 rounded-[13px] border border-white/[0.14] bg-[#121319] px-3 py-2.5 text-white transition-colors hover:border-amber-400/35 hover:bg-[#181a22]"
-                    >
-                      <Icon3D name="linux" size="sm" />
-                      <span className="min-w-0">
-                        <span className="block truncate text-[0.84rem] font-bold leading-tight">
-                          {t.linux_label}
-                        </span>
-                        <span className="mt-0.5 block truncate font-mono text-[0.7rem] leading-tight text-zinc-400 tabular-nums">
-                          {t.linux_sub} · {formatMegabytes(desktopRelease.linuxDebSizeBytes)}
-                        </span>
-                      </span>
-                    </a>
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.8rem] text-zinc-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck
-                    className="h-[15px] w-[15px] shrink-0 text-[#22c55e]"
-                    aria-hidden="true"
-                  />
-                  <span>{t.official_safe}</span>
-                </span>
-                <span className="font-mono tabular-nums">
-                  {mobileSize} · Android 7.0+
-                </span>
-                <a
-                  href="#guide"
-                  className="border-b border-white/35 font-bold text-white transition-colors hover:border-[#ff293b] hover:text-[#ff293b]"
+                {/* Primary & Secondary Download Controls */}
+                <div
+                  ref={heroActionRef}
+                  id="heroActionBlock"
+                  className="mb-5 flex w-full max-w-[490px] flex-col gap-2.5"
                 >
-                  {t.how_to_install}
-                </a>
-              </div>
-            </div>
+                  {portalConfig.downloadsPaused ? (
+                    <span className="inline-flex w-full items-center justify-center gap-2 rounded-[14px] border border-amber-500/30 bg-amber-500/10 px-5 py-4 text-sm font-bold text-amber-200">
+                      <PauseCircle className="h-4 w-4" aria-hidden="true" />
+                      <span>{t.downloads_paused}</span>
+                    </span>
+                  ) : (
+                    <a
+                      href={autoLatestMobileHref}
+                      download={isDynamicMobileHref ? undefined : mobileFilename}
+                      onClick={() => {
+                        handleTrackDownload(latestMobileApk.trackTag, 'hero');
+                        void syncReleases(true);
+                      }}
+                      className="flex w-full items-center justify-between gap-4 rounded-[14px] border border-[#ff7d89]/30 bg-gradient-to-r from-[#E50914] via-[#d90b15] to-[#b50710] px-5 py-3.5 text-white shadow-[0_14px_32px_-12px_rgba(229,9,20,0.65)] transition-all duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.99]"
+                    >
+                      <span className="flex min-w-0 items-center gap-3.5">
+                        <Icon3D
+                          name="android"
+                          size="md"
+                          className="ring-[#E8C882]/40"
+                        />
+                        <span>
+                          <span className="block text-[0.74rem] font-medium text-white/85">
+                            {t.dl_for}
+                          </span>
+                          <span className="block text-[1.06rem] font-bold leading-tight text-white">
+                            {t.android_label}
+                          </span>
+                        </span>
+                      </span>
+                      <span className="shrink-0 whitespace-nowrap font-mono text-[0.78rem] font-semibold text-white/95 tabular-nums">
+                        {mobileSize}
+                      </span>
+                    </a>
+                  )}
 
-            {/* Interactive Live App Preview Phone */}
-            <div className="flex flex-col items-center gap-3.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setEdition('mobile');
-                  setLightboxIndex(heroSlideIdx);
-                }}
-                aria-label="Zoom MovieStream BD preview"
-                className="relative w-[min(268px,74vw)] rounded-[32px] border border-white/[0.14] bg-gradient-to-br from-[#2d2f3a] via-[#14151c] to-[#3d121a] p-2 shadow-[0_24px_48px_-18px_rgba(0,0,0,0.9)] transition-transform duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
-              >
-                <div className="relative aspect-[540/1158] w-full overflow-hidden rounded-[24px] bg-[#050507]">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-2 left-1/2 z-[2] h-3 w-12 -translate-x-1/2 rounded-full border border-white/[0.08] bg-[#040406]"
-                  />
-                  <img
-                    src={currentHeroSlide.image}
-                    alt={`${currentHeroSlide.title} — ${currentHeroSlide.subtitle}`}
-                    referrerPolicy="no-referrer"
-                    className="block h-full w-full object-cover object-top"
-                  />
+                  <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
+                    <a
+                      href={autoLatestTvHref}
+                      download={isDynamicTvHref ? undefined : tvFilename}
+                      onClick={() => {
+                        setEdition('tv');
+                        handleTrackDownload(latestTvApk.trackTag, 'hero');
+                        void syncReleases(true);
+                      }}
+                      className="flex min-w-0 items-center gap-2.5 rounded-[12px] border border-white/[0.12] bg-[#11121a]/90 px-3 py-2.5 text-white transition-colors hover:border-[#E8C882]/40 hover:bg-[#171923]"
+                    >
+                      <Icon3D name="tv" size="sm" />
+                      <span className="min-w-0">
+                        <span className="block text-[0.85rem] font-semibold leading-tight">
+                          {t.tv_label}
+                        </span>
+                        <span className="mt-0.5 block font-mono text-[0.7rem] leading-tight text-zinc-400 tabular-nums">
+                          {t.tv_sub} · {tvSize}
+                        </span>
+                      </span>
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyTvLink()}
+                      className="flex min-w-0 items-center gap-2.5 rounded-[12px] border border-white/[0.12] bg-[#11121a]/90 px-3 py-2.5 text-left text-white transition-colors hover:border-[#E8C882]/40 hover:bg-[#171923]"
+                    >
+                      <Icon3D name="link" size="sm" />
+                      <span className="min-w-0">
+                        <span className="block text-[0.85rem] font-semibold leading-tight">
+                          {t.copy_tv_short}
+                        </span>
+                        <span className="mt-0.5 block text-[0.7rem] leading-tight text-zinc-400">
+                          {t.copy_tv_meta}
+                        </span>
+                      </span>
+                    </button>
+                  </div>
+
+                  {!portalConfig.downloadsPaused ? (
+                    <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
+                      <a
+                        href={
+                          hasApiBackend
+                            ? './api/download/desktop?target=windows-setup'
+                            : desktopRelease.windowsSetupUrl
+                        }
+                        onClick={() =>
+                          handleTrackDownload(
+                            getDesktopTrackTag(desktopRelease.version, 'win'),
+                            'hero'
+                          )
+                        }
+                        className="flex min-w-0 items-center gap-2.5 rounded-[12px] border border-white/[0.1] bg-[#11121a]/85 px-3 py-2.5 text-white transition-colors hover:border-[#E8C882]/35 hover:bg-[#171923]"
+                      >
+                        <Icon3D name="windows" size="sm" />
+                        <span className="min-w-0">
+                          <span className="block text-[0.83rem] font-semibold leading-tight">
+                            {t.win_label}
+                          </span>
+                          <span className="mt-0.5 block font-mono text-[0.69rem] leading-snug text-zinc-400 tabular-nums">
+                            {t.win_sub} ·{' '}
+                            {formatMegabytes(desktopRelease.windowsSetupSizeBytes)}
+                          </span>
+                        </span>
+                      </a>
+
+                      <a
+                        href={
+                          hasApiBackend
+                            ? './api/download/desktop?target=linux-deb'
+                            : desktopRelease.linuxDebUrl
+                        }
+                        onClick={() =>
+                          handleTrackDownload(
+                            getDesktopTrackTag(desktopRelease.version, 'linux'),
+                            'hero'
+                          )
+                        }
+                        className="flex min-w-0 items-center gap-2.5 rounded-[12px] border border-white/[0.1] bg-[#11121a]/85 px-3 py-2.5 text-white transition-colors hover:border-[#E8C882]/35 hover:bg-[#171923]"
+                      >
+                        <Icon3D name="linux" size="sm" />
+                        <span className="min-w-0">
+                          <span className="block text-[0.83rem] font-semibold leading-tight">
+                            {t.linux_label}
+                          </span>
+                          <span className="mt-0.5 block font-mono text-[0.69rem] leading-snug text-zinc-400 tabular-nums">
+                            {t.linux_sub} ·{' '}
+                            {formatMegabytes(desktopRelease.linuxDebSizeBytes)}
+                          </span>
+                        </span>
+                      </a>
+                    </div>
+                  ) : null}
                 </div>
-              </button>
 
-              <div
-                role="tablist"
-                aria-label="Switch preview screen"
-                className="flex max-w-[340px] flex-wrap justify-center gap-1.5"
-              >
-                {PREVIEW_SLIDES.map((slide, idx) => (
-                  <button
-                    key={slide.id}
-                    type="button"
-                    onClick={() => setHeroSlideIdx(idx)}
-                    className={`rounded-full border px-3 py-1.5 text-[0.72rem] font-bold transition-colors ${
-                      heroSlideIdx === idx
-                        ? 'border-[#ff293b]/40 bg-[#e50914]/[0.14] text-[#ff808b]'
-                        : 'border-white/[0.085] bg-[#121319] text-zinc-400 hover:border-white/[0.16] hover:text-white'
-                    }`}
+                {/* Unboxed metadata footer line */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.8rem] text-zinc-400">
+                  <span className="inline-flex items-center gap-1.5 text-zinc-300">
+                    <ShieldCheck
+                      className="h-[15px] w-[15px] shrink-0 text-[#E8C882]"
+                      aria-hidden="true"
+                    />
+                    <span>{t.official_safe}</span>
+                  </span>
+                  <span aria-hidden="true" className="text-zinc-600">
+                    ·
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    {mobileSize} · Android 7.0+
+                  </span>
+                  <span aria-hidden="true" className="text-zinc-600">
+                    ·
+                  </span>
+                  <a
+                    href="#guide"
+                    className="font-semibold text-[#E8C882] transition-colors hover:text-[#F4DFB0]"
                   >
-                    {t.stage_labels[idx] || slide.kicker}
-                  </button>
-                ))}
+                    {t.how_to_install}
+                  </a>
+                </div>
+              </div>
+
+              {/* Interactive Live App Preview Device */}
+              <div className="flex flex-col items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEdition('mobile');
+                    setLightboxIndex(heroSlideIdx);
+                  }}
+                  aria-label="Zoom MovieStream BD preview"
+                  className="group relative w-[min(276px,74vw)] rounded-[34px] border border-[#E8C882]/30 bg-gradient-to-br from-[#2a2730] via-[#12121a] to-[#2e161b] p-2 shadow-[0_32px_64px_-22px_rgba(0,0,0,0.95)] transition-transform duration-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C882]"
+                >
+                  <div className="relative aspect-[540/1158] w-full overflow-hidden rounded-[26px] bg-[#050507]">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-2 left-1/2 z-[2] h-3 w-12 -translate-x-1/2 rounded-full border border-white/[0.08] bg-[#040406]"
+                    />
+                    <img
+                      src={currentHeroSlide.image}
+                      alt={`${currentHeroSlide.title} — ${currentHeroSlide.subtitle}`}
+                      referrerPolicy="no-referrer"
+                      className="block h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.015]"
+                    />
+                  </div>
+                </button>
+
+                <div
+                  role="tablist"
+                  aria-label="Switch preview screen"
+                  className="flex max-w-[360px] flex-wrap justify-center gap-1 rounded-xl border border-white/[0.08] bg-[#0e0f16]/90 p-1"
+                >
+                  {PREVIEW_SLIDES.map((slide, idx) => (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      onClick={() => setHeroSlideIdx(idx)}
+                      className={`rounded-lg px-2.5 py-1.5 text-[0.72rem] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        heroSlideIdx === idx
+                          ? 'bg-[#E8C882] text-[#0b0a07]'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {t.stage_labels[idx] || slide.kicker}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </section>
 
-          {/* METRICS STRIP */}
-          <section
-            aria-label="MovieStream BD highlights"
-            className="mb-14 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
-          >
-            <div className="flex flex-col gap-0.5 rounded-[16px] border border-white/[0.085] bg-[#121319] px-3.5 py-4">
-              <span className="text-[1.35rem] font-extrabold tracking-[-0.03em] text-white">
-                {t.stat_uhd_val}
-              </span>
-              <span className="text-[0.78rem] font-semibold text-zinc-400">
-                {t.stat_uhd}
-              </span>
-            </div>
+          {/* EDITORIAL CONTENT CONTAINER */}
+          <div className="mx-auto max-w-[1180px] px-5 sm:px-7">
+            {/* Full-Width 4-Column Hairline Highlights Strip */}
+            <section
+              aria-label="MovieStream BD highlights"
+              className="mb-16 grid grid-cols-2 divide-y divide-white/[0.08] border-b border-white/[0.08] sm:grid-cols-4 sm:divide-x sm:divide-y-0"
+            >
+              <div className="flex flex-col gap-1 py-7 sm:pr-6">
+                <span className="font-display text-[1.45rem] font-bold tracking-[-0.025em] text-white tabular-nums">
+                  {t.stat_uhd_val}
+                </span>
+                <span className="text-[0.8rem] text-zinc-400">
+                  {t.stat_uhd}
+                </span>
+              </div>
 
-            <div className="flex flex-col gap-0.5 rounded-[16px] border border-white/[0.085] bg-[#121319] px-3.5 py-4">
-              <span className="text-[1.35rem] font-extrabold tracking-[-0.03em] text-white">
-                {t.stat_sports_val}
-              </span>
-              <span className="text-[0.78rem] font-semibold text-zinc-400">
-                {t.stat_sports}
-              </span>
-            </div>
+              <div className="flex flex-col gap-1 py-7 pl-4 sm:px-6">
+                <span className="font-display text-[1.45rem] font-bold tracking-[-0.025em] text-white">
+                  {t.stat_sports_val}
+                </span>
+                <span className="text-[0.8rem] text-zinc-400">
+                  {t.stat_sports}
+                </span>
+              </div>
 
-            <div className="flex flex-col gap-0.5 rounded-[16px] border border-white/[0.085] bg-[#121319] px-3.5 py-4">
-              <span className="text-[1.35rem] font-extrabold tracking-[-0.03em] text-white">
-                {t.stat_vault_val}
-              </span>
-              <span className="text-[0.78rem] font-semibold text-zinc-400">
-                {t.stat_vault}
-              </span>
-            </div>
+              <div className="flex flex-col gap-1 py-7 sm:px-6">
+                <span className="font-display text-[1.45rem] font-bold tracking-[-0.025em] text-white">
+                  {t.stat_vault_val}
+                </span>
+                <span className="text-[0.8rem] text-zinc-400">
+                  {t.stat_vault}
+                </span>
+              </div>
 
-            <div className="flex flex-col gap-0.5 rounded-[16px] border border-white/[0.085] bg-[#121319] px-3.5 py-4">
-              <span className="text-[1.35rem] font-extrabold tracking-[-0.03em] text-[#ff293b]">
-                {t.stat_free_val}
-              </span>
-              <span className="text-[0.78rem] font-semibold text-zinc-400">
-                {t.stat_free}
-              </span>
-            </div>
-          </section>
+              <div className="flex flex-col gap-1 py-7 pl-4 sm:pl-6">
+                <span className="font-display text-[1.45rem] font-bold tracking-[-0.025em] text-[#E8C882]">
+                  {t.stat_free_val}
+                </span>
+                <span className="text-[0.8rem] text-zinc-400">
+                  {t.stat_free}
+                </span>
+              </div>
+            </section>
 
-          {/* MOTION PROMO REEL + PROMO ARTWORK KIT */}
-          <MotionPromoSection lang={lang} downloadHref="#download" />
+            {/* MOTION PROMO REEL */}
+            <MotionPromoSection lang={lang} downloadHref="#download" />
 
-          {/* APP SCREENSHOTS TOUR */}
-          <ScreenshotShowcase
-            lang={lang}
-            edition={edition}
-            onChangeEdition={(next) => {
-              setEdition(next);
-              setLightboxIndex(null);
-            }}
-            mobileSlides={PREVIEW_SLIDES}
-            tvSlides={TV_PREVIEW_SLIDES}
-            onSelectSlide={(index) => setLightboxIndex(index)}
-          />
+            {/* APP SCREENSHOTS TOUR */}
+            <ScreenshotShowcase
+              lang={lang}
+              edition={edition}
+              onChangeEdition={(next) => {
+                setEdition(next);
+                setLightboxIndex(null);
+              }}
+              mobileSlides={PREVIEW_SLIDES}
+              tvSlides={TV_PREVIEW_SLIDES}
+              onSelectSlide={(index) => setLightboxIndex(index)}
+            />
 
-          {/* ALL FEATURES — BENTO GRID WITH CATEGORY FILTERS */}
-          <FeaturesBentoSection lang={lang} />
+            {/* NEW YEAR 2027 CINEMA LIVING ROOM SPOTLIGHT */}
+            <NewYearSpotlight lang={lang} />
 
-          {/* CHOOSE YOUR PLATFORM — DOWNLOAD CARDS */}
-          <PlatformDownloadSection
-            lang={lang}
-            mobileRelease={latestMobileRelease}
-            tvRelease={latestTvRelease}
-            desktopRelease={desktopRelease}
-            mobileDownloadHref={autoLatestMobileHref}
-            tvDownloadHref={autoLatestTvHref}
-            hasApiBackend={hasApiBackend}
-            downloadsPaused={portalConfig.downloadsPaused}
-            onSelectEdition={(target) => {
-              setEdition(target);
-              setLightboxIndex(null);
-            }}
-            onDownload={(trackTag, targetEdition) => {
-              setEdition(targetEdition);
-              handleTrackDownload(trackTag, 'hero');
-              void syncReleases(true);
-            }}
-            onDesktopDownload={(trackTag) => {
-              handleTrackDownload(trackTag, 'release_details');
-            }}
-            onCopyTvLink={() => void handleCopyTvLink()}
-          />
+            {/* ALL FEATURES — BENTO GRID */}
+            <FeaturesBentoSection lang={lang} />
 
-          {/* RELEASE HISTORY & VERIFICATION */}
-          <ReleaseDetails
-            mobileReleases={mobileReleases}
-            tvReleases={tvReleases}
-            selectedMobileTag={selectedMobileTag}
-            onSelectMobileTag={setSelectedMobileTag}
-            selectedTvTag={selectedTvTag}
-            onSelectTvTag={setSelectedTvTag}
-            edition={edition}
-            onChangeEdition={(next) => {
-              setEdition(next);
-              setLightboxIndex(null);
-            }}
-            isLiveSynced={isLiveSynced}
-            hasApiBackend={hasApiBackend}
-            isSyncing={isSyncingReleases}
-            onSyncReleases={() => void syncReleases(true)}
-            releaseStatsMap={releaseStatsMap}
-            onDownloadRelease={(trackTag) =>
-              handleTrackDownload(trackTag, 'release_details')
-            }
-          />
+            {/* CHOOSE YOUR PLATFORM — DOWNLOAD CARDS */}
+            <PlatformDownloadSection
+              lang={lang}
+              mobileRelease={latestMobileRelease}
+              tvRelease={latestTvRelease}
+              desktopRelease={desktopRelease}
+              mobileDownloadHref={autoLatestMobileHref}
+              tvDownloadHref={autoLatestTvHref}
+              hasApiBackend={hasApiBackend}
+              downloadsPaused={portalConfig.downloadsPaused}
+              onSelectEdition={(target) => {
+                setEdition(target);
+                setLightboxIndex(null);
+              }}
+              onDownload={(trackTag, targetEdition) => {
+                setEdition(targetEdition);
+                handleTrackDownload(trackTag, 'hero');
+                void syncReleases(true);
+              }}
+              onDesktopDownload={(trackTag) => {
+                handleTrackDownload(trackTag, 'release_details');
+              }}
+              onCopyTvLink={() => void handleCopyTvLink()}
+            />
 
-          {/* INSTALL GUIDE */}
-          <InstallGuideSection
-            lang={lang}
-            edition={edition}
-            onCopyCommand={(cmd) => void handleCopyCommand(cmd)}
-          />
-
-          {/* COMMUNITY RATINGS & REVIEWS */}
-          <div ref={reviewsSectionRef}>
-            <AppReviewsSection
-              reviews={reviews}
-              summary={reviewSummary}
+            {/* RELEASE HISTORY & VERIFICATION */}
+            <ReleaseDetails
               mobileReleases={mobileReleases}
               tvReleases={tvReleases}
+              selectedMobileTag={selectedMobileTag}
+              onSelectMobileTag={setSelectedMobileTag}
+              selectedTvTag={selectedTvTag}
+              onSelectTvTag={setSelectedTvTag}
               edition={edition}
-              helpfulVotedIds={helpfulVotedIds}
-              isLoading={isLoadingReviews}
-              syncError={reviewsSyncError}
-              onSubmitReview={handleSubmitReview}
-              onMarkHelpful={handleMarkHelpful}
-              onRefresh={() => void refreshReviews()}
+              onChangeEdition={(next) => {
+                setEdition(next);
+                setLightboxIndex(null);
+              }}
+              isLiveSynced={isLiveSynced}
+              hasApiBackend={hasApiBackend}
+              isSyncing={isSyncingReleases}
+              onSyncReleases={() => void syncReleases(true)}
+              releaseStatsMap={releaseStatsMap}
+              onDownloadRelease={(trackTag) =>
+                handleTrackDownload(trackTag, 'release_details')
+              }
             />
-          </div>
 
-          {/* FAQ */}
-          <FaqSection lang={lang} />
+            {/* INSTALL GUIDE */}
+            <InstallGuideSection
+              lang={lang}
+              edition={edition}
+              onCopyCommand={(cmd) => void handleCopyCommand(cmd)}
+            />
 
-          {/* FOOTER */}
-          <footer className="flex flex-col items-center justify-center gap-2.5 border-t border-white/[0.085] pt-7 pb-[92px] text-center text-[0.8rem] text-zinc-500 md:py-9">
-            <div
-              onClick={handleFooterSecretTap}
-              className="inline-flex select-none cursor-default items-center gap-2"
-            >
-              <MovieStreamLogoMark size={20} className="shrink-0" />
-              <span>
-                &copy; {new Date().getFullYear()} MovieStream BD &bull;{' '}
-                <span>{t.footer_note}</span>
-              </span>
+            {/* COMMUNITY RATINGS & REVIEWS */}
+            <div ref={reviewsSectionRef}>
+              <AppReviewsSection
+                reviews={reviews}
+                summary={reviewSummary}
+                mobileReleases={mobileReleases}
+                tvReleases={tvReleases}
+                edition={edition}
+                helpfulVotedIds={helpfulVotedIds}
+                isLoading={isLoadingReviews}
+                syncError={reviewsSyncError}
+                onSubmitReview={handleSubmitReview}
+                onMarkHelpful={handleMarkHelpful}
+                onRefresh={() => void refreshReviews()}
+              />
             </div>
-          </footer>
+
+            {/* FAQ */}
+            <FaqSection lang={lang} />
+
+            {/* QUIET FOOTER */}
+            <footer className="flex flex-col items-center justify-between gap-4 border-t border-[#E8C882]/14 pt-8 pb-[96px] text-center text-[0.82rem] text-zinc-400 sm:flex-row sm:text-left md:py-10">
+              <div
+                onClick={handleFooterSecretTap}
+                className="inline-flex select-none cursor-default items-center gap-2.5"
+              >
+                <MovieStreamLogoMark size={22} className="shrink-0" />
+                <span>
+                  &copy; 2027 MovieStream BD ·{' '}
+                  <span className="text-zinc-500">{t.ny_download_edition}</span>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-5 text-xs text-zinc-400">
+                <a href="#download" className="hover:text-[#E8C882] transition-colors">
+                  {t.nav_download}
+                </a>
+                <a href="#guide" className="hover:text-[#E8C882] transition-colors">
+                  {t.nav_guide}
+                </a>
+                <a href="#reviews" className="hover:text-[#E8C882] transition-colors">
+                  {t.nav_reviews}
+                </a>
+                <span className="font-serif-display italic text-[#E8C882]">
+                  {t.ny_greeting} {t.ny_year}
+                </span>
+              </div>
+            </footer>
+          </div>
         </main>
       )}
 
       {/* Mobile Sticky Quick-Download Bar */}
       {!isAdminOpen && !portalConfig.downloadsPaused ? (
         <div
-          className={`fixed bottom-3 left-3.5 right-3.5 z-[45] flex items-center justify-between gap-3 rounded-[16px] border border-white/[0.16] bg-[#13141b] py-2.5 pr-3 pl-3.5 shadow-[0_12px_30px_rgba(0,0,0,0.72)] transition-all duration-200 md:hidden ${
+          className={`fixed bottom-3 left-3.5 right-3.5 z-[45] flex items-center justify-between gap-3 rounded-[16px] border border-[#E8C882]/25 bg-[#11121a]/96 backdrop-blur-md py-2.5 pr-3 pl-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.82)] transition-all duration-200 md:hidden ${
             stickyVisible
               ? 'translate-y-0 opacity-100 pointer-events-auto'
               : 'translate-y-[120%] opacity-0 pointer-events-none'
@@ -1563,10 +1726,10 @@ export default function App() {
           <div className="flex min-w-0 items-center gap-2.5">
             <MovieStreamLogoMark size={32} className="shrink-0" />
             <div className="min-w-0">
-              <div className="truncate text-[0.86rem] font-extrabold leading-tight text-white">
-                MovieStream<span className="text-[#ff293b]">BD</span>
+              <div className="truncate text-[0.86rem] font-bold leading-tight text-white">
+                MovieStream<span className="text-[#ff2d3e]">BD</span>
               </div>
-              <div className="truncate text-[0.72rem] text-zinc-400">
+              <div className="truncate text-[0.72rem] text-zinc-400 tabular-nums">
                 {t.sticky_sub} · {activeLatestRelease.tag}
               </div>
             </div>
@@ -1578,7 +1741,7 @@ export default function App() {
               handleTrackDownload(activeLatestApk.trackTag, 'navbar');
               void syncReleases(true);
             }}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-[11px] bg-[#e50914] px-3.5 py-2 text-[0.82rem] font-extrabold text-white whitespace-nowrap"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-[11px] bg-[#e50914] px-3.5 py-2 text-[0.82rem] font-bold text-white whitespace-nowrap"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
             <span>{t.sticky_dl}</span>
@@ -1590,7 +1753,7 @@ export default function App() {
       <div
         role="status"
         aria-live="polite"
-        className={`fixed bottom-[84px] left-1/2 z-[95] max-w-[calc(100vw-28px)] -translate-x-1/2 truncate rounded-[12px] border border-white/[0.16] bg-[#181a22] px-4.5 py-2.5 text-[0.83rem] font-bold text-white transition-all duration-200 ${
+        className={`fixed bottom-[84px] left-1/2 z-[95] max-w-[calc(100vw-28px)] -translate-x-1/2 truncate rounded-[12px] border border-[#E8C882]/30 bg-[#151620] px-4.5 py-2.5 text-[0.83rem] font-semibold text-[#F4DFB0] shadow-[0_12px_28px_rgba(0,0,0,0.65)] transition-all duration-200 ${
           toastVisible
             ? 'translate-y-0 opacity-100'
             : 'translate-y-3.5 opacity-0 pointer-events-none'

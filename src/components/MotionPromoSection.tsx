@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
-import promoBannerImg from '../assets/images/moviestream_promo_banner_1797530299802.jpg';
-import promoReelsImg from '../assets/images/moviestream_reels_poster_1797530300984.jpg';
+import promoBannerImg from '../assets/images/ny2027_promo_premiere_1798563472131.jpg';
+import promoReelsImg from '../assets/images/ny2027_reels_keyart_1798563471446.jpg';
 import { PORTAL_I18N, type PortalLang } from '../data/i18n';
 import { PREVIEW_SLIDES } from '../data/releases';
 import {
@@ -55,23 +55,23 @@ export function MotionPromoSection({
   }, []);
 
   return (
-    <section id="trailer" className="scroll-mt-[72px] pt-2 pb-14">
-      <div className="mb-5 flex flex-col gap-2">
+    <section id="trailer" className="scroll-mt-[76px] pt-2 pb-16">
+      <div className="mb-6 flex flex-col gap-2">
         <div className="cn-kicker">{t.trailer_eyebrow}</div>
-        <h2 className="font-display text-[clamp(1.55rem,4.5vw,2.15rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
+        <h2 className="font-display text-[clamp(1.6rem,4vw,2.2rem)] font-bold leading-[1.15] tracking-[-0.025em] text-white text-balance">
           {t.trailer_title}
         </h2>
-        <p className="max-w-[580px] text-[0.9rem] text-zinc-400">
+        <p className="max-w-[580px] text-[0.92rem] text-zinc-400">
           {t.trailer_sub}
         </p>
       </div>
 
       <div
         ref={shellRef}
-        className="overflow-hidden rounded-[24px] border border-white/[0.16] bg-[#0a0b10] shadow-[0_22px_44px_-22px_rgba(0,0,0,0.9)]"
+        className="overflow-hidden rounded-[24px] border border-[#E8C882]/22 bg-[#0a0b10] shadow-[0_24px_52px_-24px_rgba(0,0,0,0.92)]"
       >
         <div
-          className={`motion-stage relative w-full overflow-hidden bg-[#050508] min-h-[510px] sm:min-h-[380px] sm:aspect-video ${
+          className={`motion-stage relative w-full overflow-hidden bg-[#07070b] min-h-[510px] sm:min-h-[380px] sm:aspect-video ${
             !inView ? 'is-paused' : ''
           }`}
           aria-live="polite"
@@ -118,37 +118,35 @@ export function MotionPromoSection({
             />
             <div
               aria-hidden="true"
-              className="motion-sweep pointer-events-none absolute -inset-y-[20%] -inset-x-[40%] z-[1] bg-gradient-to-r from-transparent via-[#ff4152]/20 to-transparent -translate-x-[65%]"
+              className="motion-sweep pointer-events-none absolute -inset-y-[20%] -inset-x-[40%] z-[1] bg-gradient-to-r from-transparent via-[#E8C882]/18 to-transparent -translate-x-[65%]"
             />
             <div className="relative z-[3] w-full max-w-[860px] text-center">
               <div className="motion-badge mb-3 flex justify-center opacity-0">
-                <div className="inline-flex items-center gap-2.5 rounded-[14px] border border-white/[0.14] bg-[#0d0e14]/85 px-3.5 py-2 shadow-[0_12px_28px_rgba(0,0,0,0.65)]">
+                <div className="inline-flex items-center gap-2.5 rounded-[14px] border border-[#E8C882]/25 bg-[#0b0c12]/88 px-3.5 py-2 shadow-[0_12px_28px_rgba(0,0,0,0.65)]">
                   <MovieStreamLogoMark size={30} className="shrink-0" />
                   <span className="font-display text-[0.95rem] font-extrabold tracking-[-0.02em] text-white">
-                    MovieStream<span className="text-[#ff293b]">BD</span>
+                    MovieStream<span className="text-[#ff2d3e]">BD</span>
                   </span>
                 </div>
               </div>
-              <div className="motion-badge mb-2.5 inline-flex items-center gap-2 rounded-full border border-[#ff505f]/45 bg-[#e50914]/20 px-3 py-1 text-[0.7rem] font-extrabold tracking-[0.08em] uppercase text-[#ffd5d9] opacity-0">
-                {t.m1_badge}
+              <div className="motion-badge mb-2 text-[0.78rem] font-semibold tracking-[0.06em] text-[#E8C882] opacity-0">
+                {t.ny_greeting} {t.ny_year} · {t.m1_badge}
               </div>
-              <h3 className="motion-heading mb-2 text-[clamp(1.4rem,3.8vw,2.35rem)] font-extrabold leading-[1.12] tracking-[-0.03em] text-white opacity-0">
+              <h3 className="motion-heading mb-2.5 text-[clamp(1.45rem,3.8vw,2.5rem)] font-bold leading-[1.12] tracking-[-0.025em] text-white opacity-0">
                 {t.m1_title_pre}{' '}
-                <span className="text-[#ff293b]">{t.m1_title_acc}</span>
+                <span className="font-serif-display italic font-semibold gold-text">
+                  {t.m1_title_acc}
+                </span>
               </h3>
-              <p className="motion-copy mx-auto mb-3.5 max-w-[460px] text-[clamp(0.84rem,1.9vw,0.96rem)] text-zinc-300 opacity-0">
+              <p className="motion-copy mx-auto mb-4 max-w-[490px] text-[clamp(0.84rem,1.9vw,0.96rem)] text-zinc-200/90 opacity-0">
                 {t.m1_copy}
               </p>
-              <div className="motion-chips flex flex-wrap justify-center gap-2 opacity-0">
-                <span className="rounded-[9px] border border-white/[0.16] bg-[#14161e]/90 px-2.5 py-1 text-[0.71rem] font-bold text-zinc-100">
-                  1080p · 4K
-                </span>
-                <span className="rounded-[9px] border border-white/[0.16] bg-[#14161e]/90 px-2.5 py-1 text-[0.71rem] font-bold text-zinc-100">
-                  Chorki &amp; Hoichoi
-                </span>
-                <span className="rounded-[9px] border border-white/[0.16] bg-[#14161e]/90 px-2.5 py-1 text-[0.71rem] font-bold text-zinc-100">
-                  {t.stat_free_val}
-                </span>
+              <div className="motion-chips flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[0.78rem] font-medium text-[#F4DFB0]/90 opacity-0">
+                <span>1080p · 4K</span>
+                <span aria-hidden="true" className="text-[#E8C882]/45">·</span>
+                <span>Chorki &amp; Hoichoi</span>
+                <span aria-hidden="true" className="text-[#E8C882]/45">·</span>
+                <span>{t.stat_free_val}</span>
               </div>
             </div>
           </div>
@@ -170,26 +168,24 @@ export function MotionPromoSection({
             />
             <div className="relative z-[3] grid w-full max-w-[860px] grid-cols-1 items-center gap-5 text-center sm:grid-cols-[1.05fr_0.95fr] sm:text-left">
               <div>
-                <div className="motion-badge mb-2.5 inline-flex items-center gap-2 rounded-full border border-[#ff505f]/45 bg-[#e50914]/20 px-3 py-1 text-[0.7rem] font-extrabold tracking-[0.08em] uppercase text-[#ffd5d9] opacity-0">
+                <div className="motion-badge mb-2 text-[0.75rem] font-semibold tracking-[0.06em] text-[#E8C882] opacity-0">
                   {t.m2_badge}
                 </div>
-                <h3 className="motion-heading mb-2 text-[clamp(1.38rem,3.6vw,2.25rem)] font-extrabold leading-[1.12] tracking-[-0.03em] text-white opacity-0">
+                <h3 className="motion-heading mb-2.5 text-[clamp(1.38rem,3.6vw,2.25rem)] font-bold leading-[1.12] tracking-[-0.025em] text-white opacity-0">
                   {t.m2_title_pre}{' '}
-                  <span className="text-[#ff293b]">{t.m2_title_acc}</span>
+                  <span className="font-serif-display italic font-semibold gold-text">
+                    {t.m2_title_acc}
+                  </span>
                 </h3>
                 <p className="motion-copy mb-3.5 max-w-[430px] text-[clamp(0.82rem,1.8vw,0.95rem)] text-zinc-300 opacity-0 mx-auto sm:mx-0">
                   {t.m2_copy}
                 </p>
-                <div className="motion-chips flex flex-wrap justify-center gap-2 opacity-0 sm:justify-start">
-                  <span className="rounded-[9px] border border-white/[0.16] bg-[#14161e]/90 px-2.5 py-1 text-[0.71rem] font-bold text-zinc-100">
-                    Bangla Natok
-                  </span>
-                  <span className="rounded-[9px] border border-white/[0.16] bg-[#14161e]/90 px-2.5 py-1 text-[0.71rem] font-bold text-zinc-100">
-                    K-Drama &amp; Anime
-                  </span>
-                  <span className="rounded-[9px] border border-white/[0.16] bg-[#14161e]/90 px-2.5 py-1 text-[0.71rem] font-bold text-zinc-100">
-                    Live Sports
-                  </span>
+                <div className="motion-chips flex flex-wrap justify-center gap-x-3 gap-y-1 text-[0.76rem] font-medium text-zinc-300 opacity-0 sm:justify-start">
+                  <span>Bangla Natok</span>
+                  <span aria-hidden="true" className="text-[#E8C882]/45">·</span>
+                  <span>K-Drama &amp; Anime</span>
+                  <span aria-hidden="true" className="text-[#E8C882]/45">·</span>
+                  <span>Live Sports</span>
                 </div>
               </div>
 
@@ -231,26 +227,24 @@ export function MotionPromoSection({
             />
             <div className="relative z-[3] grid w-full max-w-[860px] grid-cols-1 items-center gap-5 text-center sm:grid-cols-[1.05fr_0.95fr] sm:text-left">
               <div>
-                <div className="motion-badge mb-2.5 inline-flex items-center gap-2 rounded-full border border-[#ff505f]/45 bg-[#e50914]/20 px-3 py-1 text-[0.7rem] font-extrabold tracking-[0.08em] uppercase text-[#ffd5d9] opacity-0">
+                <div className="motion-badge mb-2 text-[0.75rem] font-semibold tracking-[0.06em] text-[#E8C882] opacity-0">
                   {t.m3_badge}
                 </div>
-                <h3 className="motion-heading mb-2 text-[clamp(1.38rem,3.6vw,2.25rem)] font-extrabold leading-[1.12] tracking-[-0.03em] text-white opacity-0">
+                <h3 className="motion-heading mb-2.5 text-[clamp(1.38rem,3.6vw,2.25rem)] font-bold leading-[1.12] tracking-[-0.025em] text-white opacity-0">
                   {t.m3_title_pre}{' '}
-                  <span className="text-[#ff293b]">{t.m3_title_acc}</span>
+                  <span className="font-serif-display italic font-semibold gold-text">
+                    {t.m3_title_acc}
+                  </span>
                 </h3>
                 <p className="motion-copy mb-3.5 max-w-[430px] text-[clamp(0.82rem,1.8vw,0.95rem)] text-zinc-300 opacity-0 mx-auto sm:mx-0">
                   {t.m3_copy}
                 </p>
-                <div className="motion-chips flex flex-wrap justify-center gap-2 opacity-0 sm:justify-start">
-                  <span className="rounded-[9px] border border-white/[0.16] bg-[#14161e]/90 px-2.5 py-1 text-[0.71rem] font-bold text-zinc-100">
-                    A–Z Catalog
-                  </span>
-                  <span className="rounded-[9px] border border-white/[0.16] bg-[#14161e]/90 px-2.5 py-1 text-[0.71rem] font-bold text-zinc-100">
-                    Offline Vault
-                  </span>
-                  <span className="rounded-[9px] border border-white/[0.16] bg-[#14161e]/90 px-2.5 py-1 text-[0.71rem] font-bold text-zinc-100">
-                    JSON Backup
-                  </span>
+                <div className="motion-chips flex flex-wrap justify-center gap-x-3 gap-y-1 text-[0.76rem] font-medium text-zinc-300 opacity-0 sm:justify-start">
+                  <span>A–Z Catalog</span>
+                  <span aria-hidden="true" className="text-[#E8C882]/45">·</span>
+                  <span>Offline Vault</span>
+                  <span aria-hidden="true" className="text-[#E8C882]/45">·</span>
+                  <span>JSON Backup</span>
                 </div>
               </div>
 
@@ -292,30 +286,28 @@ export function MotionPromoSection({
             />
             <div className="relative z-[3] grid w-full max-w-[860px] grid-cols-1 items-center gap-5 text-center sm:grid-cols-[1.05fr_0.95fr] sm:text-left">
               <div>
-                <div className="motion-badge mb-2.5 inline-flex items-center gap-2 rounded-full border border-[#ff505f]/45 bg-[#e50914]/20 px-3 py-1 text-[0.7rem] font-extrabold tracking-[0.08em] uppercase text-[#ffd5d9] opacity-0">
+                <div className="motion-badge mb-2 text-[0.75rem] font-semibold tracking-[0.06em] text-[#E8C882] opacity-0">
                   {t.m4_badge}
                 </div>
-                <h3 className="motion-heading mb-2 text-[clamp(1.38rem,3.6vw,2.25rem)] font-extrabold leading-[1.12] tracking-[-0.03em] text-white opacity-0">
+                <h3 className="motion-heading mb-2.5 text-[clamp(1.38rem,3.6vw,2.25rem)] font-bold leading-[1.12] tracking-[-0.025em] text-white opacity-0">
                   {t.m4_title_pre}{' '}
-                  <span className="text-[#ff293b]">{t.m4_title_acc}</span>
+                  <span className="font-serif-display italic font-semibold gold-text">
+                    {t.m4_title_acc}
+                  </span>
                 </h3>
                 <p className="motion-copy mb-3.5 max-w-[430px] text-[clamp(0.82rem,1.8vw,0.95rem)] text-zinc-300 opacity-0 mx-auto sm:mx-0">
                   {t.m4_copy}
                 </p>
-                <div className="motion-chips flex flex-wrap justify-center gap-2 opacity-0 sm:justify-start">
-                  <span className="rounded-[9px] border border-white/[0.16] bg-[#14161e]/90 px-2.5 py-1 text-[0.71rem] font-bold text-zinc-100">
-                    Android Mobile
-                  </span>
-                  <span className="rounded-[9px] border border-white/[0.16] bg-[#14161e]/90 px-2.5 py-1 text-[0.71rem] font-bold text-zinc-100">
-                    Android TV
-                  </span>
-                  <span className="rounded-[9px] border border-white/[0.16] bg-[#14161e]/90 px-2.5 py-1 text-[0.71rem] font-bold text-zinc-100">
-                    Family Safe
-                  </span>
+                <div className="motion-chips flex flex-wrap justify-center gap-x-3 gap-y-1 text-[0.76rem] font-medium text-zinc-300 opacity-0 sm:justify-start">
+                  <span>Android Mobile</span>
+                  <span aria-hidden="true" className="text-[#E8C882]/45">·</span>
+                  <span>Android TV</span>
+                  <span aria-hidden="true" className="text-[#E8C882]/45">·</span>
+                  <span>Windows &amp; Linux</span>
                 </div>
                 <a
                   href={downloadHref}
-                  className="motion-cta mt-3.5 inline-flex items-center gap-2 rounded-[12px] border border-[#ffaab2]/35 bg-gradient-to-br from-[#ff293b] to-[#e50914] px-4 py-2.5 text-[0.86rem] font-extrabold text-white opacity-0"
+                  className="motion-cta mt-4 inline-flex items-center gap-2 rounded-full bg-[#E50914] px-5 py-2.5 text-[0.86rem] font-bold text-white transition-colors hover:bg-[#ff2d3e] opacity-0"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
                   <span>{t.m4_cta}</span>
@@ -324,25 +316,24 @@ export function MotionPromoSection({
 
               <div
                 aria-hidden="true"
-                className="motion-poster-card relative mx-auto w-[clamp(130px,32vw,182px)] aspect-[9/16] overflow-hidden rounded-[20px] border border-[#ff4152]/45 bg-[#090a10] shadow-[0_22px_44px_-12px_rgba(229,9,20,0.52)] opacity-0"
+                className="motion-poster-card relative mx-auto w-[clamp(130px,32vw,182px)] aspect-[9/16] overflow-hidden rounded-[20px] border border-[#E8C882]/40 bg-[#090a10] shadow-[0_22px_44px_-12px_rgba(232,200,130,0.28)] opacity-0"
               >
                 <img
                   src={promoReelsImg}
                   alt=""
                   referrerPolicy="no-referrer"
-                  className="absolute inset-0 h-full w-full object-cover opacity-55"
+                  className="absolute inset-0 h-full w-full object-cover opacity-75"
                 />
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(12,13,22,0.55),rgba(6,6,10,0.92)_80%)]" />
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(12,13,22,0.45),rgba(7,7,11,0.88)_82%)]" />
                 <div className="relative z-[2] flex h-full flex-col items-center justify-between px-3 py-4">
-                  <span className="rounded-full border border-[#ff293b]/40 bg-[#e50914]/20 px-2.5 py-0.5 text-[0.58rem] font-extrabold tracking-[0.12em] uppercase text-[#ffd5d9]">
-                    Official App
+                  <span className="font-serif-display italic text-[0.78rem] font-semibold text-[#F4DFB0]">
+                    {t.ny_year} Edition
                   </span>
 
                   <MovieStreamSplashBadge compact />
 
-                  <div className="flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#12131c]/90 px-2.5 py-1 text-[0.6rem] font-bold text-zinc-200">
-                    <MovieStreamLogoMark size={14} className="shrink-0" />
-                    <span>Android &amp; TV</span>
+                  <div className="text-[0.64rem] font-medium text-zinc-300">
+                    Android · TV · PC
                   </div>
                 </div>
               </div>

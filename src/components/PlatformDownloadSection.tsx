@@ -108,24 +108,24 @@ export function PlatformDownloadSection({
   const linuxRec = detectedPlatform === 'linux';
 
   const cardClass = (recommended: boolean) =>
-    `flex flex-col gap-3.5 rounded-[22px] border p-5 ${
+    `flex flex-col gap-3.5 rounded-[22px] border p-5 transition-colors ${
       recommended
-        ? 'border-[#ff293b]/35 bg-gradient-to-b from-[#e50914]/[0.09] via-[#121319] to-[#121319]'
-        : 'border-white/[0.085] bg-[#121319]'
+        ? 'border-[#E8C882]/40 bg-gradient-to-b from-[#E8C882]/[0.09] via-[#11121a] to-[#11121a]'
+        : 'border-white/[0.085] bg-[#11121a] hover:border-[#E8C882]/25'
     }`;
 
   const primaryBtnClass =
-    'inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-[#ffa0a8]/30 bg-[#e50914] px-3.5 py-3 text-[0.86rem] font-bold text-white transition-colors hover:bg-[#ff293b]';
+    'inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-[#ff8b94]/30 bg-[#e50914] px-3.5 py-3 text-[0.86rem] font-bold text-white transition-colors hover:bg-[#ff2d3e]';
   const secondaryBtnClass =
-    'inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-white/[0.16] bg-[#181a22] px-3.5 py-3 text-[0.86rem] font-bold text-white transition-colors hover:bg-[#232632]';
+    'inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-white/[0.14] bg-[#171923] px-3.5 py-3 text-[0.86rem] font-bold text-white transition-colors hover:border-[#E8C882]/45 hover:bg-[#1e212e]';
   const subtleBtnClass =
-    'inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-white/[0.085] bg-transparent px-3 py-2.5 text-[0.78rem] font-bold text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-white';
+    'inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-white/[0.085] bg-transparent px-3 py-2.5 text-[0.78rem] font-bold text-zinc-400 transition-colors hover:border-[#E8C882]/30 hover:bg-[#E8C882]/[0.05] hover:text-[#F4DFB0]';
 
   return (
-    <section id="download" className="scroll-mt-[72px] pt-2 pb-14">
-      <div className="mb-5 flex flex-col gap-2">
+    <section id="download" className="scroll-mt-[76px] pt-2 pb-16">
+      <div className="mb-6 flex flex-col gap-2">
         <div className="cn-kicker">{t.devices_eyebrow}</div>
-        <h2 className="font-display text-[clamp(1.55rem,4.5vw,2.15rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
+        <h2 className="font-display text-balance text-[clamp(1.55rem,4.5vw,2.2rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
           {t.devices_title}
         </h2>
       </div>
@@ -134,9 +134,9 @@ export function PlatformDownloadSection({
         {/* Android Mobile */}
         <article className={cardClass(mobileRec)}>
           {mobileRec ? (
-            <span className="inline-flex self-start rounded-full border border-[#22c55e]/35 bg-[#22c55e]/[0.14] px-2.5 py-1 text-[0.69rem] font-extrabold text-[#86efac]">
+            <div className="text-[0.72rem] font-bold tracking-[0.06em] text-[#E8C882] uppercase">
               {t.recommended}
-            </span>
+            </div>
           ) : null}
 
           <div className="flex items-center gap-3.5">
@@ -151,13 +151,12 @@ export function PlatformDownloadSection({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
-              {mobileRelease.tag} · APK
-            </span>
-            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
-              {mobileSize}
-            </span>
+          <div className="border-y border-white/[0.07] py-2 font-mono text-[0.74rem] font-semibold text-zinc-300 tabular-nums">
+            <span className="text-[#F4DFB0]">{mobileRelease.tag}</span>
+            <span className="mx-2 text-zinc-600">·</span>
+            <span>APK</span>
+            <span className="mx-2 text-zinc-600">·</span>
+            <span>{mobileSize}</span>
           </div>
 
           <ul className="flex flex-1 flex-col gap-2">
@@ -167,7 +166,7 @@ export function PlatformDownloadSection({
                 className="flex items-start gap-2 text-[0.83rem] text-zinc-400"
               >
                 <Check
-                  className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#22c55e]"
+                  className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#E8C882]"
                   aria-hidden="true"
                 />
                 <span>{item}</span>
@@ -201,9 +200,9 @@ export function PlatformDownloadSection({
         {/* Android TV */}
         <article className={cardClass(tvRec)}>
           {tvRec ? (
-            <span className="inline-flex self-start rounded-full border border-[#22c55e]/35 bg-[#22c55e]/[0.14] px-2.5 py-1 text-[0.69rem] font-extrabold text-[#86efac]">
+            <div className="text-[0.72rem] font-bold tracking-[0.06em] text-[#E8C882] uppercase">
               {t.recommended}
-            </span>
+            </div>
           ) : null}
 
           <div className="flex items-center gap-3.5">
@@ -216,13 +215,12 @@ export function PlatformDownloadSection({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
-              {tvRelease.tag} · TV
-            </span>
-            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
-              {tvSize}
-            </span>
+          <div className="border-y border-white/[0.07] py-2 font-mono text-[0.74rem] font-semibold text-zinc-300 tabular-nums">
+            <span className="text-[#F4DFB0]">{tvRelease.tag}</span>
+            <span className="mx-2 text-zinc-600">·</span>
+            <span>TV</span>
+            <span className="mx-2 text-zinc-600">·</span>
+            <span>{tvSize}</span>
           </div>
 
           <ul className="flex flex-1 flex-col gap-2">
@@ -232,7 +230,7 @@ export function PlatformDownloadSection({
                 className="flex items-start gap-2 text-[0.83rem] text-zinc-400"
               >
                 <Check
-                  className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#22c55e]"
+                  className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#E8C882]"
                   aria-hidden="true"
                 />
                 <span>{item}</span>
@@ -274,9 +272,9 @@ export function PlatformDownloadSection({
         {/* Windows PC */}
         <article className={cardClass(winRec)}>
           {winRec ? (
-            <span className="inline-flex self-start rounded-full border border-[#22c55e]/35 bg-[#22c55e]/[0.14] px-2.5 py-1 text-[0.69rem] font-extrabold text-[#86efac]">
+            <div className="text-[0.72rem] font-bold tracking-[0.06em] text-[#E8C882] uppercase">
               {t.recommended}
-            </span>
+            </div>
           ) : null}
 
           <div className="flex items-center gap-3.5">
@@ -289,16 +287,12 @@ export function PlatformDownloadSection({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
-              {desktopRelease.version} · EXE
-            </span>
-            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
-              Setup {winSetupSize}
-            </span>
-            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
-              Portable {winPortableSize}
-            </span>
+          <div className="border-y border-white/[0.07] py-2 font-mono text-[0.74rem] font-semibold text-zinc-300 tabular-nums">
+            <span className="text-[#F4DFB0]">{desktopRelease.version}</span>
+            <span className="mx-2 text-zinc-600">·</span>
+            <span>Setup {winSetupSize}</span>
+            <span className="mx-2 text-zinc-600">·</span>
+            <span>Portable {winPortableSize}</span>
           </div>
 
           <ul className="flex flex-1 flex-col gap-2">
@@ -308,7 +302,7 @@ export function PlatformDownloadSection({
                 className="flex items-start gap-2 text-[0.83rem] text-zinc-400"
               >
                 <Check
-                  className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#22c55e]"
+                  className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#E8C882]"
                   aria-hidden="true"
                 />
                 <span>{item}</span>
@@ -355,9 +349,9 @@ export function PlatformDownloadSection({
         {/* Linux PC */}
         <article className={cardClass(linuxRec)}>
           {linuxRec ? (
-            <span className="inline-flex self-start rounded-full border border-[#22c55e]/35 bg-[#22c55e]/[0.14] px-2.5 py-1 text-[0.69rem] font-extrabold text-[#86efac]">
+            <div className="text-[0.72rem] font-bold tracking-[0.06em] text-[#E8C882] uppercase">
               {t.recommended}
-            </span>
+            </div>
           ) : null}
 
           <div className="flex items-center gap-3.5">
@@ -372,16 +366,12 @@ export function PlatformDownloadSection({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
-              {desktopRelease.version} · DEB / AppImage
-            </span>
-            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
-              .deb {linuxDebSize}
-            </span>
-            <span className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 font-mono text-[0.72rem] font-bold text-zinc-200 tabular-nums">
-              AppImage {linuxAppImageSize}
-            </span>
+          <div className="border-y border-white/[0.07] py-2 font-mono text-[0.74rem] font-semibold text-zinc-300 tabular-nums">
+            <span className="text-[#F4DFB0]">{desktopRelease.version}</span>
+            <span className="mx-2 text-zinc-600">·</span>
+            <span>.deb {linuxDebSize}</span>
+            <span className="mx-2 text-zinc-600">·</span>
+            <span>AppImage {linuxAppImageSize}</span>
           </div>
 
           <ul className="flex flex-1 flex-col gap-2">
@@ -391,7 +381,7 @@ export function PlatformDownloadSection({
                 className="flex items-start gap-2 text-[0.83rem] text-zinc-400"
               >
                 <Check
-                  className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#22c55e]"
+                  className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#E8C882]"
                   aria-hidden="true"
                 />
                 <span>{item}</span>

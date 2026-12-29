@@ -36,30 +36,30 @@ export function ScreenshotShowcase({
   const slides = edition === 'tv' ? tvSlides : mobileSlides;
 
   return (
-    <section id="preview" className="scroll-mt-[72px] pt-2 pb-14">
-      <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+    <section id="preview" className="scroll-mt-[76px] pt-2 pb-16">
+      <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
           <div className="cn-kicker">{t.preview_eyebrow}</div>
-          <h2 className="mt-1.5 font-display text-[clamp(1.55rem,4.5vw,2.15rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
+          <h2 className="mt-1.5 font-display text-[clamp(1.6rem,4vw,2.2rem)] font-bold leading-[1.15] tracking-[-0.025em] text-white text-balance">
             {t.preview_title}
           </h2>
-          <p className="mt-1.5 max-w-[560px] text-[0.9rem] text-zinc-400">
+          <p className="mt-1.5 max-w-[560px] text-[0.92rem] text-zinc-400">
             {t.preview_hint}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div
             role="group"
             aria-label="Switch app screenshots"
-            className="inline-flex items-center gap-1 rounded-[12px] border border-white/[0.085] bg-[#121319] p-1"
+            className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-[#E8C882]/18 bg-[#11121a] p-1"
           >
             <button
               type="button"
               onClick={() => onChangeEdition('mobile')}
-              className={`inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 edition === 'mobile'
-                  ? 'bg-[#e50914] text-white'
+                  ? 'bg-[#E8C882] text-[#0b0a07]'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -69,9 +69,9 @@ export function ScreenshotShowcase({
             <button
               type="button"
               onClick={() => onChangeEdition('tv')}
-              className={`inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 edition === 'tv'
-                  ? 'bg-[#e50914] text-white'
+                  ? 'bg-[#E8C882] text-[#0b0a07]'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -86,7 +86,7 @@ export function ScreenshotShowcase({
                 type="button"
                 onClick={() => scrollTrack('prev')}
                 aria-label="Scroll left"
-                className="grid h-10 w-10 place-items-center rounded-[12px] border border-white/[0.085] bg-[#121319] text-white transition-colors hover:border-white/[0.18] hover:bg-[#181a22]"
+                className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.1] bg-[#11121a] text-white transition-colors hover:border-[#E8C882]/40 hover:bg-[#171923]"
               >
                 <ChevronLeft className="h-[18px] w-[18px]" />
               </button>
@@ -94,7 +94,7 @@ export function ScreenshotShowcase({
                 type="button"
                 onClick={() => scrollTrack('next')}
                 aria-label="Scroll right"
-                className="grid h-10 w-10 place-items-center rounded-[12px] border border-white/[0.085] bg-[#121319] text-white transition-colors hover:border-white/[0.18] hover:bg-[#181a22]"
+                className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.1] bg-[#11121a] text-white transition-colors hover:border-[#E8C882]/40 hover:bg-[#171923]"
               >
                 <ChevronRight className="h-[18px] w-[18px]" />
               </button>
@@ -104,15 +104,15 @@ export function ScreenshotShowcase({
       </div>
 
       {edition === 'tv' ? (
-        <div className="grid gap-3.5 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-3">
           {slides.map((slide, index) => (
             <button
               key={slide.id}
               type="button"
               onClick={() => onSelectSlide(index)}
-              className="group flex flex-col rounded-[22px] border border-white/[0.085] bg-[#121319] p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#ff293b]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
+              className="group flex flex-col rounded-[20px] border border-white/[0.085] bg-[#11121a] p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#E8C882]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C882]"
             >
-              <div className="relative mb-3 aspect-video w-full overflow-hidden rounded-[14px] border border-white/[0.08] bg-[#050507]">
+              <div className="relative mb-3 aspect-video w-full overflow-hidden rounded-[12px] bg-[#050507]">
                 <img
                   src={slide.image}
                   alt={`${slide.title} — ${slide.subtitle}`}
@@ -121,13 +121,13 @@ export function ScreenshotShowcase({
                   className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                 />
               </div>
-              <span className="mb-0.5 text-[0.67rem] font-extrabold uppercase tracking-[0.08em] text-[#ff293b]">
+              <span className="mb-0.5 text-[0.72rem] font-semibold text-[#E8C882]">
                 {slide.kicker}
               </span>
-              <div className="text-[0.9rem] font-bold leading-snug text-white">
+              <div className="text-[0.94rem] font-semibold leading-snug text-white">
                 {slide.title}
               </div>
-              <div className="mt-0.5 text-[0.76rem] text-zinc-400">
+              <div className="mt-0.5 text-[0.78rem] text-zinc-400">
                 {slide.subtitle}
               </div>
             </button>
@@ -136,31 +136,31 @@ export function ScreenshotShowcase({
       ) : (
         <div
           ref={trackRef}
-          className="preview-scrollbar flex gap-3 overflow-x-auto pb-1.5 snap-x snap-mandatory"
+          className="preview-scrollbar flex gap-3.5 overflow-x-auto pb-2 snap-x snap-mandatory"
         >
           {slides.map((slide, index) => (
             <button
               key={slide.id}
               type="button"
               onClick={() => onSelectSlide(index)}
-              className="group flex w-[186px] sm:w-[212px] shrink-0 snap-start flex-col rounded-[20px] border border-white/[0.085] bg-[#121319] p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#ff293b]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e50914]"
+              className="group flex w-[188px] sm:w-[214px] shrink-0 snap-start flex-col rounded-[20px] border border-white/[0.085] bg-[#11121a] p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#E8C882]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C882]"
             >
-              <div className="relative mb-2.5 aspect-[540/1158] w-full overflow-hidden rounded-[14px] border border-white/[0.08] bg-[#050507]">
+              <div className="relative mb-2.5 aspect-[540/1158] w-full overflow-hidden rounded-[14px] bg-[#050507]">
                 <img
                   src={slide.image}
                   alt={`${slide.title} — ${slide.subtitle}`}
                   loading="lazy"
                   referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover object-top"
+                  className="h-full w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.015]"
                 />
               </div>
-              <span className="mb-0.5 text-[0.67rem] font-extrabold uppercase tracking-[0.08em] text-[#ff293b]">
+              <span className="mb-0.5 text-[0.72rem] font-semibold text-[#E8C882]">
                 {slide.kicker}
               </span>
-              <div className="text-[0.88rem] font-bold leading-snug text-white">
+              <div className="text-[0.9rem] font-semibold leading-snug text-white">
                 {slide.title}
               </div>
-              <div className="mt-0.5 text-[0.74rem] leading-snug text-zinc-400">
+              <div className="mt-0.5 text-[0.75rem] leading-snug text-zinc-400">
                 {slide.subtitle}
               </div>
             </button>

@@ -3,22 +3,26 @@
 @tailwind utilities;
 
 :root {
-  --bg: #060608;
-  --bg-elevated: #0e0f13;
-  --surface: #121319;
-  --surface-2: #181a22;
+  --bg: #07070b;
+  --bg-elevated: #0d0e15;
+  --surface: #11121a;
+  --surface-2: #171923;
   --border: rgba(255, 255, 255, 0.085);
+  --border-gold: rgba(232, 200, 130, 0.22);
   --border-strong: rgba(255, 255, 255, 0.16);
+  --gold: #e8c882;
+  --gold-light: #f4dfb0;
+  --gold-deep: #c69f4e;
+  --gold-soft: rgba(232, 200, 130, 0.12);
   --red: #e50914;
-  --red-hi: #ff293b;
+  --red-hi: #ff2d3e;
   --red-soft: rgba(229, 9, 20, 0.14);
-  --red-border: rgba(255, 41, 59, 0.36);
+  --red-border: rgba(255, 45, 62, 0.34);
   --green: #22c55e;
   --green-soft: rgba(34, 197, 94, 0.14);
   --amber: #f59e0b;
-  --sky: #38bdf8;
-  --indigo: #818cf8;
   --font-display: "Plus Jakarta Sans", "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
+  --font-serif-display: "Playfair Display", "Noto Sans Bengali", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
@@ -27,16 +31,18 @@ html {
   scroll-behavior: smooth;
   background: var(--bg);
   color-scheme: dark;
+  overflow-x: clip;
 }
 
 body {
   font-family: var(--font-sans);
   background:
-    radial-gradient(ellipse 80% 420px at 50% -80px, rgba(229, 9, 20, 0.16), transparent 72%),
+    radial-gradient(ellipse 72% 460px at 78% -120px, rgba(232, 200, 130, 0.08), transparent 70%),
+    radial-gradient(ellipse 65% 380px at 18% -100px, rgba(229, 9, 20, 0.11), transparent 72%),
     var(--bg);
-  color: #f8fafc;
+  color: #f4f4f6;
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -47,24 +53,45 @@ h3,
   font-family: var(--font-display);
 }
 
-/* Section Kicker Bar */
+.font-serif-display {
+  font-family: var(--font-serif-display);
+}
+
+/* Editorial Section Kicker */
 .cn-kicker {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--red-hi);
+  gap: 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--gold);
 }
 
 .cn-kicker::before {
   content: "";
-  width: 14px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--red-hi);
+  width: 22px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--gold), rgba(232, 200, 130, 0.2));
+}
+
+/* Subtle metallic champagne text for 2027 display accents */
+.gold-text {
+  background: linear-gradient(125deg, #f8e9c4 0%, #e8c882 48%, #c9a14e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Fine horizontal hairline divider */
+.gold-hairline {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(232, 200, 130, 0.28) 22%,
+    rgba(232, 200, 130, 0.28) 78%,
+    transparent 100%
+  );
 }
 
 /* Subtle horizontal scrollbar for preview rail */
@@ -152,7 +179,7 @@ h3,
   display: block;
   width: 100%;
   height: 100%;
-  background: linear-gradient(90deg, var(--red-hi), #ff7a85);
+  background: linear-gradient(90deg, #e8c882, #ff2d3e);
   transform-origin: left center;
   transform: scaleX(0);
 }

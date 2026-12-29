@@ -59,13 +59,13 @@ export function LightboxModal({
           onChangeIndex(dx < 0 ? nextIndex : prevIndex);
         }
       }}
-      className="fixed inset-0 z-[90] flex flex-col items-center justify-center bg-[#050508]/[0.94] px-3.5 py-5"
+      className="fixed inset-0 z-[90] flex flex-col items-center justify-center bg-[#07070b]/[0.95] px-3.5 py-5"
     >
       <button
         type="button"
         onClick={onClose}
         aria-label="Close preview"
-        className="fixed top-4 right-4 grid h-[42px] w-[42px] place-items-center rounded-[12px] border border-white/[0.16] bg-[#181a22] text-white transition-colors hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        className="fixed top-4 right-4 grid h-[42px] w-[42px] place-items-center rounded-[12px] border border-[#E8C882]/25 bg-[#171923] text-white transition-colors hover:border-[#E8C882] hover:text-[#F4DFB0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C882]"
       >
         <X className="h-5 w-5" />
       </button>
@@ -80,14 +80,14 @@ export function LightboxModal({
           type="button"
           onClick={() => onChangeIndex(prevIndex)}
           aria-label="Previous preview"
-          className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-[12px] border border-white/[0.16] bg-[#121319] text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-[12px] border border-[#E8C882]/20 bg-[#11121a] text-white transition-colors hover:border-[#E8C882] hover:bg-[#E8C882] hover:text-[#0b0a07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C882]"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
 
         {isTv ? (
-          <div className="w-[min(800px,76vw)] rounded-[22px] border border-white/[0.16] bg-[#1b1d26] p-2">
-            <div className="relative aspect-video w-full overflow-hidden rounded-[16px] bg-[#050507]">
+          <div className="w-[min(800px,76vw)] rounded-[22px] border border-[#E8C882]/25 bg-[#171923] p-2">
+            <div className="relative aspect-video w-full overflow-hidden rounded-[16px] bg-[#07070b]">
               <img
                 src={slide.image}
                 alt={`${slide.title} — ${slide.subtitle}`}
@@ -97,12 +97,12 @@ export function LightboxModal({
             </div>
           </div>
         ) : (
-          <div className="max-h-[74vh] rounded-[26px] border border-white/[0.16] bg-[#1b1d26] p-[7px]">
+          <div className="max-h-[74vh] rounded-[26px] border border-[#E8C882]/25 bg-[#171923] p-[7px]">
             <img
               src={slide.image}
               alt={`${slide.title} — ${slide.subtitle}`}
               referrerPolicy="no-referrer"
-              className="block max-h-[calc(74vh-14px)] max-w-[min(70vw,326px)] w-auto h-auto rounded-[20px] bg-[#050507]"
+              className="block max-h-[calc(74vh-14px)] max-w-[min(70vw,326px)] w-auto h-auto rounded-[20px] bg-[#07070b]"
             />
           </div>
         )}
@@ -111,7 +111,7 @@ export function LightboxModal({
           type="button"
           onClick={() => onChangeIndex(nextIndex)}
           aria-label="Next preview"
-          className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-[12px] border border-white/[0.16] bg-[#121319] text-white transition-colors hover:border-[#e50914] hover:bg-[#e50914] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-[12px] border border-[#E8C882]/20 bg-[#11121a] text-white transition-colors hover:border-[#E8C882] hover:bg-[#E8C882] hover:text-[#0b0a07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C882]"
         >
           <ChevronRight className="h-5 w-5" />
         </button>

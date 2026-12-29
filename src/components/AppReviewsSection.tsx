@@ -229,16 +229,16 @@ export function AppReviewsSection({
     <section
       id="reviews"
       aria-label="App Reviews and Ratings"
-      className="scroll-mt-[72px] pt-2 pb-14"
+      className="scroll-mt-[76px] pt-2 pb-16"
     >
-      <div className="mb-5 flex flex-col gap-2">
+      <div className="mb-6 flex flex-col gap-2">
         <div className="cn-kicker">COMMUNITY FEEDBACK</div>
-        <h2 className="font-display text-[clamp(1.55rem,4.5vw,2.15rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
+        <h2 className="font-display text-balance text-[clamp(1.55rem,4.5vw,2.2rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
           Ratings &amp; Reviews
         </h2>
       </div>
 
-      <div className="rounded-[22px] border border-white/[0.085] bg-[#121319] p-6 sm:p-7">
+      <div className="rounded-[22px] border border-[#E8C882]/14 bg-[#11121a] p-6 sm:p-7">
       {/* Section Header */}
       <div className="flex flex-wrap items-start justify-between gap-4 pb-6 border-b border-white/[0.085]">
         <div>
@@ -255,7 +255,7 @@ export function AppReviewsSection({
           onClick={onRefresh}
           disabled={isLoading}
           aria-label="Refresh reviews"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-white/25 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0 min-h-[38px]"
+          className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/[0.12] bg-[#171923] px-3.5 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-[#E8C882]/40 hover:text-[#F4DFB0] disabled:opacity-50 whitespace-nowrap shrink-0 min-h-[38px]"
         >
           <RefreshCw
             className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
@@ -294,7 +294,7 @@ export function AppReviewsSection({
                       key={star}
                       className={`h-4 w-4 ${
                         filled
-                          ? 'fill-amber-400 text-amber-400'
+                          ? 'fill-[#E8C882] text-[#E8C882]'
                           : 'text-zinc-600'
                       }`}
                       aria-hidden="true"
@@ -324,9 +324,9 @@ export function AppReviewsSection({
                     <span className="w-4 text-right font-mono text-zinc-400">
                       {row.star}
                     </span>
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10">
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/[0.08]">
                       <div
-                        className="h-full rounded-full bg-amber-400 transition-[width] duration-300"
+                        className="h-full rounded-full bg-[#E8C882] transition-[width] duration-300"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -347,7 +347,7 @@ export function AppReviewsSection({
           >
             <div className="flex items-center gap-2">
               <MessageSquarePlus
-                className="h-4 w-4 text-[#E50914]"
+                className="h-4 w-4 text-[#E8C882]"
                 aria-hidden="true"
               />
               <h3 className="font-display text-lg font-bold text-white">
@@ -361,7 +361,7 @@ export function AppReviewsSection({
                 <span className="text-xs font-medium text-zinc-300">
                   Your Rating
                 </span>
-                <span className="text-xs font-medium text-amber-300 tabular-nums">
+                <span className="text-xs font-medium text-[#F4DFB0] tabular-nums">
                   {activeStarValue} / 5 · {RATING_LABELS[activeStarValue]}
                 </span>
               </div>
@@ -382,12 +382,12 @@ export function AppReviewsSection({
                       onClick={() => setRating(star)}
                       onMouseEnter={() => setHoverRating(star)}
                       onMouseLeave={() => setHoverRating(null)}
-                      className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] transition-colors hover:border-amber-400/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E50914]"
+                      className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/10 bg-[#07070b] transition-colors hover:border-[#E8C882]/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C882]"
                     >
                       <Star
                         className={`h-5 w-5 transition-colors ${
                           isActive
-                            ? 'fill-amber-400 text-amber-400'
+                            ? 'fill-[#E8C882] text-[#E8C882]'
                             : 'text-zinc-600'
                         }`}
                         aria-hidden="true"
@@ -415,7 +415,7 @@ export function AppReviewsSection({
                   value={reviewerName}
                   onChange={(e) => setReviewerName(e.target.value)}
                   placeholder="e.g. Tariqul Islam"
-                  className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#E50914] focus:outline-none focus:ring-1 focus:ring-[#E50914]"
+                  className="w-full rounded-[10px] border border-white/10 bg-[#07070b] px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#E8C882] focus:outline-none focus:ring-1 focus:ring-[#E8C882]"
                 />
               </div>
 
@@ -430,7 +430,7 @@ export function AppReviewsSection({
                   id="review-version"
                   value={appVersion}
                   onChange={(e) => setSelectedVersion(e.target.value)}
-                  className="w-full rounded-lg border border-white/10 bg-[#09090B] px-3 py-2.5 font-mono text-sm text-white focus:border-[#E50914] focus:outline-none focus:ring-1 focus:ring-[#E50914]"
+                  className="w-full rounded-[10px] border border-white/10 bg-[#07070b] px-3 py-2.5 font-mono text-sm text-white focus:border-[#E8C882] focus:outline-none focus:ring-1 focus:ring-[#E8C882]"
                 >
                   <optgroup label="Phone App">
                     {mobileReleases.map((rel) => (
@@ -474,7 +474,7 @@ export function AppReviewsSection({
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 placeholder="Share how streaming quality, Bangla natok, live sports, or APK speed works on your phone or Android TV..."
-                className="w-full resize-y rounded-lg border border-white/10 bg-[#09090B] px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#E50914] focus:outline-none focus:ring-1 focus:ring-[#E50914]"
+                className="w-full resize-y rounded-[10px] border border-white/10 bg-[#07070b] px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#E8C882] focus:outline-none focus:ring-1 focus:ring-[#E8C882]"
               />
             </div>
 
@@ -500,7 +500,7 @@ export function AppReviewsSection({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#E50914] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#F41B26] disabled:opacity-60 min-h-[42px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white whitespace-nowrap"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-[#ff8b94]/30 bg-[#E50914] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#FF2D3E] disabled:opacity-60 min-h-[42px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8C882] whitespace-nowrap"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
               <span>{isSubmitting ? 'Posting Review...' : 'Post Review'}</span>
@@ -509,11 +509,11 @@ export function AppReviewsSection({
         </div>
 
         {/* Right Column: Filter Controls + Live Community Reviews List */}
-        <div className="lg:col-span-7 lg:border-l lg:border-white/10 lg:pl-8">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
+        <div className="lg:col-span-7 lg:border-l lg:border-white/[0.085] lg:pl-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.085]">
             <div className="flex flex-wrap items-center gap-2">
               <div
-                className="flex items-center gap-1 rounded-lg bg-[#09090B] p-1 border border-white/10"
+                className="flex items-center gap-1 rounded-[10px] bg-[#07070b] p-1 border border-[#E8C882]/15"
                 role="group"
                 aria-label="Filter reviews by app edition"
               >
@@ -528,9 +528,9 @@ export function AppReviewsSection({
                     key={value}
                     type="button"
                     onClick={() => setAppFilter(value)}
-                    className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`rounded-[7px] px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                       appFilter === value
-                        ? 'bg-[#E50914] text-white'
+                        ? 'bg-[#E8C882] text-[#0b0a07]'
                         : 'text-zinc-400 hover:text-white'
                     }`}
                   >
@@ -540,7 +540,7 @@ export function AppReviewsSection({
               </div>
 
               <div
-                className="flex flex-wrap items-center gap-1 rounded-lg bg-[#09090B] p-1 border border-white/10"
+                className="flex flex-wrap items-center gap-1 rounded-[10px] bg-[#07070b] p-1 border border-white/10"
                 role="group"
                 aria-label="Filter reviews by rating"
               >
@@ -551,9 +551,9 @@ export function AppReviewsSection({
                       key={option}
                       type="button"
                       onClick={() => setStarFilter(option)}
-                      className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      className={`rounded-[7px] px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                         isSelected
-                          ? 'bg-white/15 text-white'
+                          ? 'bg-[#E8C882]/15 text-[#F4DFB0]'
                           : 'text-zinc-400 hover:text-white'
                       }`}
                     >
@@ -565,16 +565,16 @@ export function AppReviewsSection({
             </div>
 
             <div
-              className="flex items-center gap-1 rounded-lg bg-[#09090B] p-1 border border-white/10"
+              className="flex items-center gap-1 rounded-[10px] bg-[#07070b] p-1 border border-white/10"
               role="group"
               aria-label="Sort reviews"
             >
               <button
                 type="button"
                 onClick={() => setSortBy('newest')}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-[7px] px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   sortBy === 'newest'
-                    ? 'bg-white/15 text-white'
+                    ? 'bg-[#E8C882]/15 text-[#F4DFB0]'
                     : 'text-zinc-400 hover:text-white'
                 }`}
               >
@@ -583,9 +583,9 @@ export function AppReviewsSection({
               <button
                 type="button"
                 onClick={() => setSortBy('helpful')}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-[7px] px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   sortBy === 'helpful'
-                    ? 'bg-white/15 text-white'
+                    ? 'bg-[#E8C882]/15 text-[#F4DFB0]'
                     : 'text-zinc-400 hover:text-white'
                 }`}
               >
@@ -631,7 +631,7 @@ export function AppReviewsSection({
                                 key={star}
                                 className={`h-3.5 w-3.5 ${
                                   star <= review.rating
-                                    ? 'fill-amber-400 text-amber-400'
+                                    ? 'fill-[#E8C882] text-[#E8C882]'
                                     : 'text-zinc-700'
                                 }`}
                                 aria-hidden="true"
@@ -662,10 +662,10 @@ export function AppReviewsSection({
                         onClick={() => void handleHelpfulClick(review.reviewId)}
                         disabled={hasVoted || isVoting}
                         aria-label={`Mark review by ${review.reviewerName} as helpful`}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                        className={`inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 tabular-nums ${
                           hasVoted
-                            ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
-                            : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/25 hover:text-white'
+                            ? 'border-[#E8C882]/40 bg-[#E8C882]/10 text-[#F4DFB0]'
+                            : 'border-white/10 bg-[#171923] text-zinc-300 hover:border-[#E8C882]/35 hover:text-[#F4DFB0]'
                         }`}
                       >
                         <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />

@@ -157,89 +157,101 @@ export function FeaturesBentoSection({ lang }: FeaturesBentoSectionProps) {
     filter === 'all' ? FEATURES : FEATURES.filter((f) => f.cat === filter);
 
   return (
-    <section id="features" className="scroll-mt-[72px] pt-2 pb-14">
-      <div className="mb-5 flex flex-col gap-2">
-        <div className="cn-kicker">{t.why_eyebrow}</div>
-        <h2 className="font-display text-[clamp(1.55rem,4.5vw,2.15rem)] font-extrabold leading-[1.15] tracking-[-0.03em] text-white">
-          {t.why_title}
-        </h2>
-        <p className="max-w-[560px] text-[0.9rem] text-zinc-400">
-          {t.why_sub}
-        </p>
+    <section id="features" className="scroll-mt-[76px] pt-2 pb-16">
+      <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+        <div className="flex flex-col gap-1.5">
+          <div className="cn-kicker">{t.why_eyebrow}</div>
+          <h2 className="font-display text-[clamp(1.6rem,4vw,2.2rem)] font-bold leading-[1.15] tracking-[-0.025em] text-white text-balance">
+            {t.why_title}
+          </h2>
+          <p className="max-w-[560px] text-[0.92rem] text-zinc-400">
+            {t.why_sub}
+          </p>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Filter features"
+          className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#E8C882]/18 bg-[#11121a] p-1 shrink-0"
+        >
+          {(
+            [
+              ['all', t.flt_all],
+              ['playback', t.flt_playback],
+              ['content', t.flt_content],
+              ['tools', t.flt_tools],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setFilter(key)}
+              className={`rounded-lg px-3 py-1.5 text-[0.76rem] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                filter === key
+                  ? 'bg-[#E8C882] text-[#0b0a07]'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div
-        role="tablist"
-        aria-label="Filter features"
-        className="mb-4 flex flex-wrap gap-2"
-      >
-        {(
-          [
-            ['all', t.flt_all],
-            ['playback', t.flt_playback],
-            ['content', t.flt_content],
-            ['tools', t.flt_tools],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setFilter(key)}
-            className={`rounded-full border px-3.5 py-1.5 text-[0.78rem] font-bold transition-colors ${
-              filter === key
-                ? 'border-white bg-white text-[#09090b]'
-                : 'border-white/[0.085] bg-[#121319] text-zinc-400 hover:text-white'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {visibleFeatures.map((item) => {
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        {visibleFeatures.map((item, idx) => {
           const Icon = item.icon;
           const isWide = item.wide && filter === 'all';
           return (
             <article
               key={item.id}
-              className={`flex flex-col gap-2.5 rounded-[22px] border p-5 transition-colors ${
+              className={`flex flex-col gap-3 rounded-[20px] border p-5 sm:p-6 transition-colors ${
                 isWide ? 'lg:col-span-2' : ''
               } ${
                 item.accent
-                  ? 'border-[#ff293b]/25 bg-gradient-to-br from-[#e50914]/[0.11] via-[#121319] to-[#121319]'
-                  : 'border-white/[0.085] bg-[#121319] hover:border-white/[0.16]'
+                  ? 'border-[#E8C882]/28 bg-gradient-to-br from-[#E8C882]/[0.09] via-[#11121a] to-[#11121a]'
+                  : 'border-white/[0.085] bg-[#11121a] hover:border-[#E8C882]/28'
               }`}
             >
-              <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center justify-between gap-3">
                 <div
-                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-[13px] ${item.iconStyle}`}
+                  className={`grid h-10 w-10 shrink-0 place-items-center rounded-[12px] border ${
+                    item.accent
+                      ? 'border-[#E8C882]/40 bg-[#E8C882]/15 text-[#F4DFB0]'
+                      : 'border-white/[0.1] bg-[#171923] text-[#E8C882]'
+                  }`}
                 >
-                  <Icon className="h-[21px] w-[21px] drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" aria-hidden="true" />
+                  <Icon className="h-[19px] w-[19px]" aria-hidden="true" />
                 </div>
-                {item.id === 'zero-ads' ? (
-                  <Smartphone className="h-4 w-4 text-zinc-500" aria-hidden="true" />
-                ) : null}
+                <span className="font-mono text-[0.72rem] text-zinc-500 tabular-nums">
+                  {String(idx + 1).padStart(2, '0')}
+                </span>
               </div>
 
-              <h3 className="text-[1rem] font-bold leading-snug text-white">
+              <h3 className="text-[1.02rem] font-bold leading-snug text-white">
                 {lang === 'bn' ? item.titleBn : item.titleEn}
               </h3>
 
-              <p className="flex-1 text-[0.85rem] leading-relaxed text-zinc-400">
+              <p className="flex-1 text-[0.87rem] leading-relaxed text-zinc-400">
                 {lang === 'bn' ? item.descBn : item.descEn}
               </p>
 
-              <div className="mt-0.5 flex flex-wrap gap-1.5">
-                {item.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-[8px] border border-white/[0.085] bg-[#181a22] px-2.5 py-1 text-[0.69rem] font-bold text-zinc-300"
-                  >
-                    {tag}
+              {/* Clean unboxed metadata separated by typographic middots */}
+              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-white/[0.07] pt-3 text-[0.74rem] font-medium text-zinc-400">
+                {item.tags.map((tag, tagIdx) => (
+                  <span key={tag} className="inline-flex items-center gap-2.5">
+                    {tagIdx > 0 ? (
+                      <span aria-hidden="true" className="text-[#E8C882]/40">
+                        ·
+                      </span>
+                    ) : null}
+                    <span>{tag}</span>
                   </span>
                 ))}
               </div>
+              {item.id === 'zero-ads' ? (
+                <Smartphone className="hidden" aria-hidden="true" />
+              ) : null}
             </article>
           );
         })}

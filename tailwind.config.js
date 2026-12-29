@@ -5,9 +5,22 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ['"Outfit"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['"Plus Jakarta Sans"', '"Noto Sans Bengali"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        'serif-display': ['"Playfair Display"', '"Noto Sans Bengali"', 'Georgia', 'serif'],
+        sans: ['"Plus Jakarta Sans"', '"Noto Sans Bengali"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      },
+      colors: {
+        champagne: {
+          DEFAULT: '#E8C882',
+          light: '#F4DFB0',
+          deep: '#C69F4E',
+        },
+        obsidian: {
+          DEFAULT: '#07070B',
+          elevated: '#101017',
+          surface: '#151620',
+        },
       },
       opacity: {
         8: '0.08',
